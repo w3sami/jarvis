@@ -2,10 +2,27 @@ import { Component, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
+enum ChatErrorType {
+  TIMEOUT = 'TIMEOUT',
+  NETWORK = 'NETWORK',
+  SERVER = 'SERVER',
+  STREAM = 'STREAM',
+  PARSE = 'PARSE',
+  UNKNOWN = 'UNKNOWN'
+}
+
+interface ChatError {
+  type: ChatErrorType;
+  message: string;
+  details?: any;
+}
+
 interface ChatMessage {
   role: 'user' | 'assistant';
   content: string;
   isTyping?: boolean;
+  error?: ChatError;
+  showDetails?: boolean;
 }
 
 @Component({
@@ -20,7 +37,6 @@ export class ChatComponent {
   messages: ChatMessage[] = [];
   currentResponse: string = '';
   loading: boolean = false;
-  error: string | null = null;
   private abortController: AbortController | null = null;
   private typingSpeed = 1; // Milliseconds per character
   private typeTimeout: any = null;
@@ -70,6 +86,10 @@ export class ChatComponent {
     }, 0);
   }
 
+  toggleErrorDetails(message: ChatMessage) {
+    message.showDetails = !message.showDetails;
+  }
+
   handleKeyDown(event: KeyboardEvent) {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -105,7 +125,6 @@ export class ChatComponent {
     this.scrollToBottom();
 
     this.loading = true;
-    this.error = null;
     this.currentResponse = '';
     this.abortController = new AbortController();
     //this.cdr.markForCheck();
@@ -114,8 +133,24 @@ export class ChatComponent {
     const TIMEOUT_DURATION = 120000; // 2 minutes
     this.streamTimeout = setTimeout(() => {
       if (this.loading) {
-        this.error = 'Request timed out after 2 minutes';
+        // Remove the incomplete assistant message
+        if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
+          this.messages.pop();
+        }
+
+        // Add error message to the chat
+        this.messages.push({
+          role: 'assistant',
+          content: '',
+          error: {
+            type: ChatErrorType.TIMEOUT,
+            message: 'Request timed out after 2 minutes'
+          },
+          showDetails: false
+        });
+
         this.cancelStream();
+        this.scrollToBottom();
       }
     }, TIMEOUT_DURATION);
 
@@ -170,6 +205,22 @@ export class ChatComponent {
               }
             } catch (e) {
               console.warn('Failed to parse line:', line);
+              // Remove the incomplete assistant message
+              if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
+                this.messages.pop();
+              }
+
+              // Add error message to the chat
+              this.messages.push({
+                role: 'assistant',
+                content: '',
+                error: {
+                  type: ChatErrorType.PARSE,
+                  message: 'Failed to parse server response',
+                  details: { line, error: e }
+                }
+              });
+              this.scrollToBottom();
             }
           }
         }
@@ -191,19 +242,46 @@ export class ChatComponent {
     } catch (error) {
       if ((error as Error).name === 'AbortError') {
         console.log('Stream cancelled by user');
+        // Remove the incomplete assistant message for clean cancellation
+        if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
+          this.messages.pop();
+        }
       } else {
-        this.error = (error as Error).message || 'An error occurred';
+        let errorType = ChatErrorType.UNKNOWN;
+        if ((error as Error).message.includes('Failed to initialize stream')) {
+          errorType = ChatErrorType.STREAM;
+        } else if ((error as Error).message.includes('HTTP error!')) {
+          errorType = ChatErrorType.SERVER;
+        } else if ((error as Error).message.includes('Failed to fetch')) {
+          errorType = ChatErrorType.NETWORK;
+        }
+
+        // Remove the incomplete assistant message
+        if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
+          this.messages.pop();
+        }
+
+        // Add error message to the chat
+        this.messages.push({
+          role: 'assistant',
+          content: '',
+          error: {
+            type: errorType,
+            message: (error as Error).message || 'An error occurred',
+            details: error
+          },
+          showDetails: false
+        });
+
         console.error('Error:', error);
+        this.scrollToBottom();
       }
     } finally {
       clearTimeout(this.streamTimeout);
       this.loading = false;
       this.abortController = null;
-      // Clear the prompt only if there was no error
-      if (!this.error) {
-        this.prompt = '';
-      }
-     // this.cdr.detectChanges();
+      this.prompt = '';
+      // this.cdr.detectChanges();
     }
   }
 }

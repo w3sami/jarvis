@@ -52,12 +52,44 @@
   }
 }
 
-.error {
-  padding: 10px;
-  background-color: #ffebee;
-  color: #c62828;
-  border-radius: 4px;
-  margin-bottom: 20px;
+.error-content {
+  .error-type {
+    font-weight: bold;
+    color: #c62828;
+    margin-bottom: 5px;
+    text-transform: capitalize;
+  }
+
+  .error-message-text {
+    margin-bottom: 10px;
+  }
+
+  .error-details {
+    margin-top: 10px;
+
+    .details-toggle {
+      background: none;
+      border: 1px solid #c62828;
+      color: #c62828;
+      padding: 4px 8px;
+      font-size: 0.9em;
+      cursor: pointer;
+      border-radius: 4px;
+
+      &:hover {
+        background-color: #ffebee;
+      }
+    }
+
+    pre {
+      margin-top: 10px;
+      background-color: #ffebee;
+      padding: 10px;
+      border-radius: 4px;
+      font-size: 0.9em;
+      overflow-x: auto;
+    }
+  }
 }
 
 .chat-container {
@@ -101,6 +133,14 @@
         background-color: #f5f5f5;
         color: #333;
         border-bottom-left-radius: 4px;
+      }
+
+      &.error-message {
+        .message-content {
+          background-color: #fff3f3;
+          border: 1px solid #ffcdd2;
+          color: #333;
+        }
       }
     }
   }

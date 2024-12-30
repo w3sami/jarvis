@@ -1,12 +1,22 @@
 <div class="container">
-  <div *ngIf="error" class="error">
-    {{ error }}
-  </div>
-
   <div class="chat-container">
-    <div *ngFor="let message of messages" class="message" [class.user-message]="message.role === 'user'" [class.assistant-message]="message.role === 'assistant'">
+    <div *ngFor="let message of messages" 
+         class="message" 
+         [class.user-message]="message.role === 'user'" 
+         [class.assistant-message]="message.role === 'assistant'"
+         [class.error-message]="message.error">
       <div class="message-content">
-        <pre>{{ message.content }}<span *ngIf="message.isTyping" class="cursor">▋</span></pre>
+        <div *ngIf="message.error" class="error-content">
+          <div class="error-type">{{ message.error.type }}</div>
+          <div class="error-message-text">{{ message.error.message }}</div>
+          <div *ngIf="message.error.details" class="error-details">
+            <button (click)="toggleErrorDetails(message)" class="details-toggle">
+              {{ message.showDetails ? 'Hide' : 'Show' }} Details
+            </button>
+            <pre *ngIf="message.showDetails">{{ message.error.details | json }}</pre>
+          </div>
+        </div>
+        <pre *ngIf="!message.error">{{ message.content }}<span *ngIf="message.isTyping" class="cursor">▋</span></pre>
       </div>
     </div>
   </div>
