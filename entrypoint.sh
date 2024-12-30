@@ -13,12 +13,21 @@ if [ ! -f "angular.json" ]; then
         --defaults
 fi
 
-# Install dependencies if needed
+# Install front dependencies if needed
 if [ ! -d "node_modules" ] || [ ! -d "node_modules/@angular-devkit" ]; then
     echo "Installing missing dependencies..."
     npm install
 fi
 
-# Start Angular development server
-echo "Starting Angular development server..."
-exec ng serve --host 0.0.0.0 --port 4200
+# Install backend dependencies if needed
+cd backend
+if [ ! -d "node_modules" ] || [ ! -d "node_modules/fastify" ]; then
+    echo "Installing backend dependencies..."
+    npm install
+fi
+cd ..
+
+# Start both servers
+echo "Starting servers..."
+(cd backend && npm run dev) &
+ng serve --host 0.0.0.0 --port 4200
