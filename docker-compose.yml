@@ -10,6 +10,7 @@ services:
       - node_modules:/usr/src/app/node_modules
     ports:
       - "4200:4200"
+      - "3000:3000"
     environment:
       - NODE_ENV=development
       - OLLAMA_HOST=localhost
