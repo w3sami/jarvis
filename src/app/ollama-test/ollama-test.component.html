@@ -1,19 +1,26 @@
 <div class="container">
-  <h2>Ollama Test</h2>
-
-  <div class="input-section">
-    <textarea [(ngModel)]="prompt" placeholder="Enter your prompt here..."></textarea>
-    <button [disabled]="loading" (click)="sendPrompt()">
-      {{ loading ? 'Sending...' : 'Send to Ollama' }}
-    </button>
-    <button (click)="cancelStream()" *ngIf="loading" class="cancel">Cancel</button>
-  </div>
-
   <div *ngIf="error" class="error">
     {{ error }}
   </div>
 
-  <div class="response" [class.loading]="loading">
-    <pre>{{ displayedResponse }}<span *ngIf="loading" class="cursor">▋</span></pre>
+  <div class="chat-container">
+    <div *ngFor="let message of messages" class="message" [class.user-message]="message.role === 'user'" [class.assistant-message]="message.role === 'assistant'">
+      <div class="message-content">
+        <pre>{{ message.content }}<span *ngIf="message.isTyping" class="cursor">▋</span></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="input-section">
+    <textarea
+      [(ngModel)]="prompt"
+      placeholder="Enter your message here... (Press Enter to send, Shift+Enter for new line)"
+      (keydown)="handleKeyDown($event)"></textarea>
+    <div class="button-group">
+      <button [disabled]="loading" (click)="sendPrompt()">
+        {{ loading ? 'Sending...' : 'Send' }}
+      </button>
+      <button (click)="cancelStream()" *ngIf="loading" class="cancel">Cancel</button>
+    </div>
   </div>
 </div>

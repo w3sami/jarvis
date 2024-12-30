@@ -2,6 +2,12 @@ import { Component, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 
+interface ChatMessage {
+  role: 'user' | 'assistant';
+  content: string;
+  isTyping?: boolean;
+}
+
 @Component({
   selector: 'app-ollama-test',
   standalone: true,
@@ -11,8 +17,8 @@ import { FormsModule } from '@angular/forms';
 })
 export class OllamaTestComponent {
   prompt: string = '';
-  response: string = '';
-  displayedResponse: string = '';
+  messages: ChatMessage[] = [];
+  currentResponse: string = '';
   loading: boolean = false;
   error: string | null = null;
   private abortController: AbortController | null = null;
@@ -34,16 +40,42 @@ export class OllamaTestComponent {
   }
 
   private async typeResponse(text: string) {
-    const currentLength = this.displayedResponse.length;
+    if (!this.messages.length) return;
+    
+    const lastMessage = this.messages[this.messages.length - 1];
+    const currentLength = lastMessage.content.length;
     const targetLength = text.length;
 
     if (currentLength < targetLength) {
-      this.displayedResponse = text.slice(0, currentLength + 1);
+      lastMessage.content = text.slice(0, currentLength + 1);
       this.cdr.detectChanges();
 
       this.typeTimeout = setTimeout(() => {
         this.typeResponse(text);
       }, this.typingSpeed);
+    } else {
+      lastMessage.isTyping = false;
+    }
+    
+    // Scroll to bottom after each update
+    this.scrollToBottom();
+  }
+
+  private scrollToBottom() {
+    setTimeout(() => {
+      const chatContainer = document.querySelector('.chat-container');
+      if (chatContainer) {
+        chatContainer.scrollTop = chatContainer.scrollHeight;
+      }
+    }, 0);
+  }
+
+  handleKeyDown(event: KeyboardEvent) {
+    if (event.key === 'Enter' && !event.shiftKey) {
+      event.preventDefault();
+      if (this.prompt.trim()) {
+        this.sendPrompt();
+      }
     }
   }
 
@@ -53,10 +85,28 @@ export class OllamaTestComponent {
     // Cancel any existing stream
     this.cancelStream();
 
+    const userPrompt = this.prompt.trim();
+    this.prompt = ''; // Clear input immediately after getting the value
+
+    // Add user message
+    this.messages.push({
+      role: 'user',
+      content: userPrompt
+    });
+
+    // Add initial assistant message
+    this.messages.push({
+      role: 'assistant',
+      content: '',
+      isTyping: true
+    });
+
+    // Scroll to bottom after adding messages
+    this.scrollToBottom();
+
     this.loading = true;
     this.error = null;
-    this.response = '';
-    this.displayedResponse = '';
+    this.currentResponse = '';
     this.abortController = new AbortController();
     this.cdr.markForCheck();
 
@@ -78,7 +128,7 @@ export class OllamaTestComponent {
         },
         body: JSON.stringify({
           model: 'qwen2.5-coder:32b-instruct-q4_K_M',
-          prompt: this.prompt,
+          prompt: userPrompt,
           stream: true
         }),
         signal: this.abortController.signal
@@ -110,10 +160,10 @@ export class OllamaTestComponent {
             try {
               const data = JSON.parse(line);
               if (data.response) {
-                this.response += data.response;
+                this.currentResponse += data.response;
                 // Update display with typing effect
                 clearTimeout(this.typeTimeout);
-                this.typeResponse(this.response);
+                this.typeResponse(this.currentResponse);
               }
               if (data.done) {
                 console.log('Stream completed');
@@ -130,8 +180,8 @@ export class OllamaTestComponent {
         try {
           const data = JSON.parse(buffer);
           if (data.response) {
-            this.response += data.response;
-            this.typeResponse(this.response);
+            this.currentResponse += data.response;
+            this.typeResponse(this.currentResponse);
           }
         } catch (e) {
           console.warn('Failed to parse final buffer:', buffer);
@@ -149,6 +199,10 @@ export class OllamaTestComponent {
       clearTimeout(this.streamTimeout);
       this.loading = false;
       this.abortController = null;
+      // Clear the prompt only if there was no error
+      if (!this.error) {
+        this.prompt = '';
+      }
       this.cdr.detectChanges();
     }
   }
