@@ -7,7 +7,6 @@ services:
     working_dir: /usr/src/app
     volumes:
       - .:/usr/src/app
-      - node_modules:/usr/src/app/node_modules
     ports:
       - "4200:4200"
       - "3000:3000"
@@ -15,6 +14,3 @@ services:
       - NODE_ENV=development
       - OLLAMA_HOST=localhost
       - OLLAMA_PORT=11434
-
-volumes:
-  node_modules:
