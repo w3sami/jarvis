@@ -1,0 +1,19 @@
+<div class="container">
+  <h2>Ollama Test</h2>
+
+  <div class="input-section">
+    <textarea [(ngModel)]="prompt" placeholder="Enter your prompt here..."></textarea>
+    <button [disabled]="loading" (click)="sendPrompt()">
+      {{ loading ? 'Sending...' : 'Send to Ollama' }}
+    </button>
+    <button (click)="cancelStream()" *ngIf="loading" class="cancel">Cancel</button>
+  </div>
+
+  <div *ngIf="error" class="error">
+    {{ error }}
+  </div>
+
+  <div class="response" [class.loading]="loading">
+    <pre>{{ displayedResponse }}<span *ngIf="loading" class="cursor">▋</span></pre>
+  </div>
+</div>

@@ -1,5 +1,9 @@
 FROM node:20-alpine
 
+# Install system packages as root
+RUN apk update && \
+    apk add curl git
+
 # Install global packages as root
 RUN npm install -g npm@latest && \
     npm install -g @angular/cli
