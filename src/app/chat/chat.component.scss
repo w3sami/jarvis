@@ -2,10 +2,10 @@
   max-width: 800px;
   margin: 0 auto;
   padding: 20px;
-  height: 100vh;
+  height: 95vh;
   display: flex;
   flex-direction: column;
-  
+
   h2 {
     margin-top: 0;
   }
@@ -75,7 +75,7 @@
     .message-content {
       padding: 10px 15px;
       border-radius: 12px;
-      
+
       pre {
         margin: 0;
         white-space: pre-wrap;
@@ -86,7 +86,7 @@
 
     &.user-message {
       align-self: flex-end;
-      
+
       .message-content {
         background-color: #007bff;
         color: white;

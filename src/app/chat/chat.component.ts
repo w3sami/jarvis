@@ -9,13 +9,13 @@ interface ChatMessage {
 }
 
 @Component({
-  selector: 'app-ollama-test',
+  selector: 'app-chat',
   standalone: true,
   imports: [CommonModule, FormsModule],
-  templateUrl: './ollama-test.component.html',
-  styleUrl: './ollama-test.component.scss'
+  templateUrl: './chat.component.html',
+  styleUrl: './chat.component.scss'
 })
-export class OllamaTestComponent {
+export class ChatComponent {
   prompt: string = '';
   messages: ChatMessage[] = [];
   currentResponse: string = '';
@@ -36,19 +36,19 @@ export class OllamaTestComponent {
     this.loading = false;
     clearTimeout(this.streamTimeout);
     clearTimeout(this.typeTimeout);
-    this.cdr.detectChanges();
+    //this.cdr.detectChanges();
   }
 
   private async typeResponse(text: string) {
     if (!this.messages.length) return;
-    
+
     const lastMessage = this.messages[this.messages.length - 1];
     const currentLength = lastMessage.content.length;
     const targetLength = text.length;
 
     if (currentLength < targetLength) {
       lastMessage.content = text.slice(0, currentLength + 1);
-      this.cdr.detectChanges();
+     // this.cdr.detectChanges();
 
       this.typeTimeout = setTimeout(() => {
         this.typeResponse(text);
@@ -56,7 +56,7 @@ export class OllamaTestComponent {
     } else {
       lastMessage.isTyping = false;
     }
-    
+
     // Scroll to bottom after each update
     this.scrollToBottom();
   }
@@ -108,7 +108,7 @@ export class OllamaTestComponent {
     this.error = null;
     this.currentResponse = '';
     this.abortController = new AbortController();
-    this.cdr.markForCheck();
+    //this.cdr.markForCheck();
 
     // Set a 2-minute timeout for the entire stream
     const TIMEOUT_DURATION = 120000; // 2 minutes
@@ -203,7 +203,7 @@ export class OllamaTestComponent {
       if (!this.error) {
         this.prompt = '';
       }
-      this.cdr.detectChanges();
+     // this.cdr.detectChanges();
     }
   }
 }
