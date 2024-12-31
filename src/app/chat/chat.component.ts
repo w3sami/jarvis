@@ -1,28 +1,11 @@
 import { Component, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { ChatService, ChatMessage, ChatErrorType, ChatError } from './chat.service';
 
-enum ChatErrorType {
-  TIMEOUT = 'TIMEOUT',
-  NETWORK = 'NETWORK',
-  SERVER = 'SERVER',
-  STREAM = 'STREAM',
-  PARSE = 'PARSE',
-  UNKNOWN = 'UNKNOWN'
-}
-
-interface ChatError {
-  type: ChatErrorType;
-  message: string;
-  details?: any;
-}
-
-interface ChatMessage {
-  role: 'user' | 'assistant';
-  content: string;
-  isTyping?: boolean;
-  error?: ChatError;
-  showDetails?: boolean;
+export interface ApiEndpoint {
+  id: 'chat' | 'generate';
+  name: string;
 }
 
 @Component({
@@ -37,12 +20,21 @@ export class ChatComponent {
   messages: ChatMessage[] = [];
   currentResponse: string = '';
   loading: boolean = false;
+
+  apiEndpoints: ApiEndpoint[] = [
+    { id: 'generate', name: 'Code Generation API' },
+    { id: 'chat', name: 'Chat API' }
+  ];
+  selectedEndpoint: 'chat' | 'generate' = 'generate';
   private abortController: AbortController | null = null;
   private typingSpeed = 1; // Milliseconds per character
   private typeTimeout: any = null;
   private streamTimeout: any = null;
 
-  constructor(private cdr: ChangeDetectorRef) {}
+  constructor(
+    private chatService: ChatService,
+    private cdr: ChangeDetectorRef
+  ) {}
 
   cancelStream() {
     if (this.abortController) {
@@ -52,7 +44,6 @@ export class ChatComponent {
     this.loading = false;
     clearTimeout(this.streamTimeout);
     clearTimeout(this.typeTimeout);
-    //this.cdr.detectChanges();
   }
 
   private async typeResponse(text: string) {
@@ -64,7 +55,6 @@ export class ChatComponent {
 
     if (currentLength < targetLength) {
       lastMessage.content = text.slice(0, currentLength + 1);
-     // this.cdr.detectChanges();
 
       this.typeTimeout = setTimeout(() => {
         this.typeResponse(text);
@@ -73,7 +63,6 @@ export class ChatComponent {
       lastMessage.isTyping = false;
     }
 
-    // Scroll to bottom after each update
     this.scrollToBottom();
   }
 
@@ -127,7 +116,6 @@ export class ChatComponent {
     this.loading = true;
     this.currentResponse = '';
     this.abortController = new AbortController();
-    //this.cdr.markForCheck();
 
     // Set a 2-minute timeout for the entire stream
     const TIMEOUT_DURATION = 120000; // 2 minutes
@@ -135,7 +123,7 @@ export class ChatComponent {
       if (this.loading) {
         // Remove the incomplete assistant message
         if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
-          //this.messages.pop();
+          this.messages.pop();
         }
 
         // Add error message to the chat
@@ -155,137 +143,57 @@ export class ChatComponent {
     }, TIMEOUT_DURATION);
 
     try {
-      const response = await fetch('/api/generate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': 'text/event-stream',
-        },
-        body: JSON.stringify({
-          model: 'qwen2.5-coder:32b-instruct-q4_K_M',
-          prompt: this.messages
-            .slice(0, -1) // This creates a new array excluding the last element
-            .map(msg =>
-              '[' + msg.role + ']: ' + msg.content
-            ).join('\n'),
-          stream: true
-        }),
-        signal: this.abortController.signal
-      });
+      const chatConfig = {
+        model: 'qwen2.5-coder:32b-instruct-q4_K_M',
+        endpoint: this.selectedEndpoint,
+        timeoutDuration: TIMEOUT_DURATION
+      };
 
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
+      const stream$ = await this.chatService.streamResponse(
+        this.messages,
+        chatConfig,
+        this.abortController.signal
+      );
 
-      const reader = response.body?.getReader();
-      if (!reader) {
-        throw new Error('Failed to initialize stream reader');
-      }
-
-      const decoder = new TextDecoder();
-      let buffer = '';
-
-      while (true) {
-        const { done, value } = await reader.read();
-
-        if (done) break;
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          if (line.trim()) {
-            try {
-              const data = JSON.parse(line);
-              if (data.response) {
-                this.currentResponse += data.response;
-                // Update display with typing effect
-                clearTimeout(this.typeTimeout);
-                this.typeResponse(this.currentResponse);
-              }
-              if (data.done) {
-                console.log('Stream completed');
-              }
-            } catch (e) {
-              console.warn('Failed to parse line:', line);
-              // Remove the incomplete assistant message
-              if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
-                //this.messages.pop();
-              }
-
-              // Add error message to the chat
-              this.messages.push({
-                role: 'assistant',
-                content: '',
-                error: {
-                  type: ChatErrorType.PARSE,
-                  message: 'Failed to parse server response',
-                  details: { line, error: e }
-                }
-              });
-              this.scrollToBottom();
+      stream$.subscribe({
+        next: (response) => {
+          if (response.error) {
+            // Remove the incomplete assistant message
+            if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
+              this.messages.pop();
             }
-          }
-        }
-      }
 
-      // Process any remaining buffer
-      if (buffer.trim()) {
-        try {
-          const data = JSON.parse(buffer);
-          if (data.response) {
-            this.currentResponse += data.response;
+            // Add error message
+            this.messages.push({
+              role: 'assistant',
+              content: '',
+              error: response.error,
+              showDetails: false
+            });
+            this.scrollToBottom();
+          } else if (response.content) {
+            this.currentResponse += response.content;
+            clearTimeout(this.typeTimeout);
             this.typeResponse(this.currentResponse);
           }
-        } catch (e) {
-          console.warn('Failed to parse final buffer:', buffer);
+        },
+        error: (error) => {
+          console.error('Stream error:', error);
+        },
+        complete: () => {
+          clearTimeout(this.streamTimeout);
+          this.loading = false;
+          this.abortController = null;
+          this.prompt = '';
         }
-      }
+      });
 
     } catch (error) {
-      if ((error as Error).name === 'AbortError') {
-        console.log('Stream cancelled by user');
-        // Remove the incomplete assistant message for clean cancellation
-        if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
-          this.messages.pop();
-        }
-      } else {
-        let errorType = ChatErrorType.UNKNOWN;
-        if ((error as Error).message.includes('Failed to initialize stream')) {
-          errorType = ChatErrorType.STREAM;
-        } else if ((error as Error).message.includes('HTTP error!')) {
-          errorType = ChatErrorType.SERVER;
-        } else if ((error as Error).message.includes('Failed to fetch')) {
-          errorType = ChatErrorType.NETWORK;
-        }
-
-        // Remove the incomplete assistant message
-        if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
-          this.messages.pop();
-        }
-
-        // Add error message to the chat
-        this.messages.push({
-          role: 'assistant',
-          content: '',
-          error: {
-            type: errorType,
-            message: (error as Error).message || 'An error occurred',
-            details: error
-          },
-          showDetails: false
-        });
-
-        console.error('Error:', error);
-        this.scrollToBottom();
-      }
-    } finally {
       clearTimeout(this.streamTimeout);
       this.loading = false;
       this.abortController = null;
       this.prompt = '';
-      // this.cdr.detectChanges();
+      console.error('Error:', error);
     }
   }
 }

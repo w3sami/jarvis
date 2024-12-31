@@ -22,10 +22,17 @@
   </div>
 
   <div class="input-section">
-    <textarea
-      [(ngModel)]="prompt"
-      placeholder="Enter your message here... (Press Enter to send, Shift+Enter for new line)"
-      (keydown)="handleKeyDown($event)"></textarea>
+    <div class="controls">
+      <select [(ngModel)]="selectedEndpoint" [disabled]="loading" class="api-select">
+        <option *ngFor="let endpoint of apiEndpoints" [value]="endpoint.id">
+          {{endpoint.name}}
+        </option>
+      </select>
+      <textarea
+        [(ngModel)]="prompt"
+        placeholder="Enter your message here... (Press Enter to send, Shift+Enter for new line)"
+        (keydown)="handleKeyDown($event)"></textarea>
+    </div>
     <div class="button-group">
       <button [disabled]="loading" (click)="sendPrompt()">
         {{ loading ? 'Sending...' : 'Send' }}
