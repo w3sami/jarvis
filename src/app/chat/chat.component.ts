@@ -135,7 +135,7 @@ export class ChatComponent {
       if (this.loading) {
         // Remove the incomplete assistant message
         if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
-          this.messages.pop();
+          //this.messages.pop();
         }
 
         // Add error message to the chat
@@ -163,7 +163,11 @@ export class ChatComponent {
         },
         body: JSON.stringify({
           model: 'qwen2.5-coder:32b-instruct-q4_K_M',
-          prompt: userPrompt,
+          prompt: this.messages
+            .slice(0, -1) // This creates a new array excluding the last element
+            .map(msg =>
+              '[' + msg.role + ']: ' + msg.content
+            ).join('\n'),
           stream: true
         }),
         signal: this.abortController.signal
@@ -207,7 +211,7 @@ export class ChatComponent {
               console.warn('Failed to parse line:', line);
               // Remove the incomplete assistant message
               if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
-                this.messages.pop();
+                //this.messages.pop();
               }
 
               // Add error message to the chat
