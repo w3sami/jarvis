@@ -1,5 +1,6 @@
 import { Injectable } from '@angular/core';
-import { Observable, Subject } from 'rxjs';
+import { Observable, from, defer, throwError, EMPTY } from 'rxjs';
+import { map, catchError, takeUntil, mergeMap, expand } from 'rxjs/operators';
 
 export enum ChatErrorType {
   TIMEOUT = 'TIMEOUT',
@@ -45,52 +46,82 @@ export interface ChatConfig {
   providedIn: 'root'
 })
 export class ChatService {
-  private readonly DEFAULT_TIMEOUT = 120000; // 2 minutes
-
   streamResponse(
     messages: ChatMessage[],
     config: ChatConfig,
     signal: AbortSignal
   ): Observable<StreamResponse> {
-    const responseSubject = new Subject<StreamResponse>();
     const endpoint = config.endpoint === 'chat' ? '/api/chat' : '/api/generate';
 
-    // Create the fetch request
-    const fetchController = new AbortController();
-    if (signal) {
-      signal.addEventListener('abort', () => fetchController.abort());
-    }
+    return defer(() => {
+      const fetchController = new AbortController();
+      if (signal) {
+        signal.addEventListener('abort', () => fetchController.abort());
+      }
 
-    fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': config.endpoint === 'chat' ? 'application/json' : 'text/event-stream',
-      },
-      body: JSON.stringify({
-        model: config.model,
-        stream: true,
-        ...this.formatMessages(messages, config.endpoint)
-      }),
-      signal: fetchController.signal
-    })
-    .then(response => {
-      if (!response.ok) {
-        throw new Error(`HTTP error! status: ${response.status}`);
-      }
-      if (!response.body) {
-        throw new Error('Failed to initialize stream reader');
-      }
-      return response.body.getReader();
-    })
-    .then(reader => {
-      this.processStream(reader, config.endpoint, responseSubject);
-    })
-    .catch(error => {
-      this.handleError(error, responseSubject);
+      return from(fetch(endpoint, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Accept': config.endpoint === 'chat' ? 'application/json' : 'text/event-stream',
+        },
+        body: JSON.stringify({
+          model: config.model,
+          stream: true,
+          ...this.formatMessages(messages, config.endpoint)
+        }),
+        signal: fetchController.signal
+      })).pipe(
+        mergeMap(response => {
+          if (!response.ok) {
+            throw new Error(`HTTP error! status: ${response.status}`);
+          }
+          if (!response.body) {
+            throw new Error('Failed to initialize stream reader');
+          }
+
+          const reader = response.body.getReader();
+          const decoder = new TextDecoder();
+          let buffer = '';
+
+          // Create an observable that reads the stream
+          return defer(() => from(reader.read())).pipe(
+            expand(result => {
+              if (result.done) {
+                return EMPTY;
+              }
+              return from(reader.read());
+            }),
+            map(({ done, value }) => {
+              if (done) {
+                return { content: '', done: true } as StreamResponse;
+              }
+
+              buffer += decoder.decode(value, { stream: true });
+              const lines = buffer.split('\n');
+              buffer = lines.pop() || '';
+
+              // Process all complete lines
+              const responses: StreamResponse[] = [];
+              for (const line of lines) {
+                if (config.endpoint === 'chat') {
+                  responses.push(...this.processChatApiLine(line));
+                } else {
+                  responses.push(...this.processGenerateApiLine(line));
+                }
+              }
+
+              // Return the last response or an empty one
+              return responses[responses.length - 1] || { content: '', done: false };
+            }),
+            catchError(error => this.handleStreamError(error))
+          );
+        }),
+        takeUntil(new Observable(subscriber => {
+          signal?.addEventListener('abort', () => subscriber.next());
+        }))
+      );
     });
-
-    return responseSubject.asObservable();
   }
 
   private formatMessages(messages: ChatMessage[], endpoint: 'chat' | 'generate'): any {
@@ -117,106 +148,70 @@ export class ChatService {
     };
   }
 
-  private async processStream(
-    reader: ReadableStreamDefaultReader<Uint8Array>,
-    endpoint: 'chat' | 'generate',
-    subject: Subject<StreamResponse>
-  ) {
-    const decoder = new TextDecoder();
-    let buffer = '';
-
-    try {
-      while (true) {
-        const { done, value } = await reader.read();
-
-        if (done) {
-          subject.next({ content: '', done: true });
-          subject.complete();
-          break;
-        }
-
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split('\n');
-        buffer = lines.pop() || '';
-
-        for (const line of lines) {
-          try {
-            if (endpoint === 'chat') {
-              this.processChatApiLine(line, subject);
-            } else {
-              this.processGenerateApiLine(line, subject);
-            }
-          } catch (e) {
-            subject.next({
-              content: '',
-              done: false,
-              error: {
-                type: ChatErrorType.PARSE,
-                message: 'Failed to parse server response',
-                details: { line, error: e }
-              }
-            });
-          }
-        }
-      }
-
-      // Process any remaining buffer
-      if (buffer.trim()) {
-        try {
-          if (endpoint === 'chat') {
-            this.processChatApiLine(buffer, subject);
-          } else {
-            this.processGenerateApiLine(buffer, subject);
-          }
-        } catch (e) {
-          console.warn('Failed to parse final buffer:', buffer);
-        }
-      }
-
-    } catch (error) {
-      this.handleError(error as Error, subject);
-    }
-  }
-
-  private processChatApiLine(line: string, subject: Subject<StreamResponse>) {
+  private processChatApiLine(line: string): StreamResponse[] {
     const jsonLine = line.startsWith('data: ') ? line.slice(6) : line;
     if (jsonLine.trim() === '[DONE]') {
-      subject.next({ content: '', done: true });
-      return;
+      return [{ content: '', done: true }];
     }
 
-    const data = JSON.parse(jsonLine);
-    if (data.message?.content) {
-      subject.next({
-        content: data.message.content,
-        done: false
-      });
+    try {
+      const data = JSON.parse(jsonLine);
+      if (data.message?.content) {
+        return [{
+          content: data.message.content,
+          done: false
+        }];
+      }
+    } catch (e) {
+      return [{
+        content: '',
+        done: false,
+        error: {
+          type: ChatErrorType.PARSE,
+          message: 'Failed to parse server response',
+          details: { line, error: e }
+        }
+      }];
+    }
+    return [];
+  }
+
+  private processGenerateApiLine(line: string): StreamResponse[] {
+    if (!line.trim()) return [];
+
+    try {
+      const data = JSON.parse(line);
+      const responses: StreamResponse[] = [];
+
+      if (data.response) {
+        responses.push({
+          content: data.response,
+          done: false
+        });
+      }
+      if (data.done) {
+        responses.push({ content: '', done: true });
+      }
+      return responses;
+    } catch (e) {
+      return [{
+        content: '',
+        done: false,
+        error: {
+          type: ChatErrorType.PARSE,
+          message: 'Failed to parse server response',
+          details: { line, error: e }
+        }
+      }];
     }
   }
 
-  private processGenerateApiLine(line: string, subject: Subject<StreamResponse>) {
-    if (!line.trim()) return;
-
-    const data = JSON.parse(line);
-    if (data.response) {
-      subject.next({
-        content: data.response,
-        done: false
-      });
-    }
-    if (data.done) {
-      subject.next({ content: '', done: true });
-    }
-  }
-
-  private handleError(error: Error, subject: Subject<StreamResponse>) {
-    let errorType = ChatErrorType.UNKNOWN;
-
+  private handleStreamError(error: Error): Observable<StreamResponse> {
     if (error.name === 'AbortError') {
-      subject.complete();
-      return;
+      return EMPTY;
     }
 
+    let errorType = ChatErrorType.UNKNOWN;
     if (error.message.includes('Failed to initialize stream')) {
       errorType = ChatErrorType.STREAM;
     } else if (error.message.includes('HTTP error!')) {
@@ -225,7 +220,7 @@ export class ChatService {
       errorType = ChatErrorType.NETWORK;
     }
 
-    subject.next({
+    return throwError(() => ({
       content: '',
       done: false,
       error: {
@@ -233,7 +228,6 @@ export class ChatService {
         message: error.message || 'An error occurred',
         details: error
       }
-    });
-    subject.complete();
+    }));
   }
 }
