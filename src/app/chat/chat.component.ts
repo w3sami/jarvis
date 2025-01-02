@@ -1,7 +1,9 @@
-import { Component } from '@angular/core';
+import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
+import { RouterModule, ActivatedRoute } from '@angular/router';
 import { ChatService, ChatErrorType } from './chat.service';
+import { ChatApiService } from './chat-api.service';
 import { ChatMessage } from './chat-message.model';
 
 export interface ApiEndpoint {
@@ -12,11 +14,11 @@ export interface ApiEndpoint {
 @Component({
   selector: 'app-chat',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, RouterModule],
   templateUrl: './chat.component.html',
   styleUrl: './chat.component.scss',
 })
-export class ChatComponent {
+export class ChatComponent implements OnInit {
   prompt: string = '';
   messages: ChatMessage[] = [];
   currentResponse: string = '';
@@ -34,7 +36,33 @@ export class ChatComponent {
   private waitingInterval: any = null;
   private requestStartTime: number = 0;
 
-  constructor(private chatService: ChatService) {}
+  constructor(
+    private route: ActivatedRoute,
+    private chatService: ChatService,
+    private chatApiService: ChatApiService,
+  ) {}
+
+  ngOnInit(): void {
+    this.route.paramMap.subscribe((params) => {
+      const threadId = Number(params.get('id'));
+      if (threadId) {
+        this.loading = true;
+        this.chatApiService.getMessages(threadId).subscribe({
+          next: (response) => {
+            this.messages = this.chatService.loadThread(
+              threadId,
+              response.messages,
+            );
+            this.loading = false;
+          },
+          error: (error) => {
+            console.error('Error loading chat messages:', error);
+            this.loading = false;
+          },
+        });
+      }
+    });
+  }
 
   cancelStream() {
     if (this.abortController) {
@@ -232,6 +260,21 @@ export class ChatComponent {
           this.loading = false;
           this.abortController = null;
           this.prompt = '';
+
+          // Save the chat thread after getting complete response
+          if (
+            this.messages.length > 0 &&
+            !this.messages[this.messages.length - 1].isErrorMessage()
+          ) {
+            this.chatService.saveThread(this.messages).subscribe({
+              next: (threadId) => {
+                console.log('Chat thread saved with ID:', threadId);
+              },
+              error: (error) => {
+                console.error('Error saving chat thread:', error);
+              },
+            });
+          }
         },
       });
     } catch (error) {

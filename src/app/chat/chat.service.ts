@@ -2,6 +2,7 @@ import { Injectable } from '@angular/core';
 import { Observable, from, defer, throwError, EMPTY } from 'rxjs';
 import { map, catchError, takeUntil, mergeMap, expand } from 'rxjs/operators';
 import { ApiMessage, ChatMessage } from './chat-message.model';
+import { ChatApiService } from './chat-api.service';
 
 export enum ChatErrorType {
   TIMEOUT = 'TIMEOUT',
@@ -35,6 +36,9 @@ export interface ChatConfig {
   providedIn: 'root',
 })
 export class ChatService {
+  private currentThreadId?: number;
+
+  constructor(private chatApiService: ChatApiService) {}
   streamResponse(
     messages: ChatMessage[],
     config: ChatConfig,
@@ -215,6 +219,47 @@ export class ChatService {
       };
       return [errorResponse];
     }
+  }
+
+  // Method to save the chat thread after receiving full AI response
+  saveThread(messages: ChatMessage[]): Observable<number> {
+    const title = this.generateTitle(messages);
+    return this.chatApiService
+      .saveThread(title, messages, this.currentThreadId)
+      .pipe(
+        map((response: any) => {
+          this.currentThreadId = response.id;
+          return response.id;
+        }),
+      );
+  }
+
+  // Load an existing thread
+  loadThread(threadId: number, messages: any[]): ChatMessage[] {
+    this.currentThreadId = threadId;
+    return messages.map((m) => new ChatMessage(m));
+  }
+
+  // Get the current thread ID
+  getCurrentThreadId(): number | undefined {
+    return this.currentThreadId;
+  }
+
+  // Clear the current thread (for starting a new chat)
+  clearCurrentThread(): void {
+    this.currentThreadId = undefined;
+  }
+
+  // Generate a title from the first user message
+  private generateTitle(messages: ChatMessage[]): string {
+    const firstUserMessage = messages.find((msg) => msg.role === 'user');
+    if (!firstUserMessage) return 'New Chat';
+
+    // Take first 50 characters of the first user message
+    const title = firstUserMessage.content.substring(0, 50);
+    return title.length < firstUserMessage.content.length
+      ? title + '...'
+      : title;
   }
 
   private handleStreamError(error: Error): Observable<StreamResponse> {
