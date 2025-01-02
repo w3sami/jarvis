@@ -2,7 +2,10 @@ FROM node:20-alpine
 
 # Install system packages as root
 RUN apk update && \
-    apk add curl git
+    apk add \
+    curl \
+    git \
+    bash
 
 # Install global packages as root
 RUN npm install -g npm@latest && \
@@ -17,6 +20,9 @@ USER node
 
 # Set working directory
 WORKDIR /usr/src/app
+
+# Set shell to bash
+SHELL ["/bin/bash", "-c"]
 
 # Set the entrypoint
 ENTRYPOINT ["./entrypoint.sh"]

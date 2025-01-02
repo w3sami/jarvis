@@ -25,17 +25,21 @@ import { ChatService } from './chat.service';
     `
       .chat-list {
         padding: 1rem;
+        height: 100%;
+        overflow-y: auto;
       }
       .chat-item {
-        padding: 0.5rem;
+        padding: 0.75rem;
         border-bottom: 1px solid #eee;
         cursor: pointer;
+        transition: background-color 0.2s;
       }
       .chat-item:hover {
-        background-color: #f5f5f5;
+        background-color: #e9ecef;
       }
       .chat-title {
         font-weight: bold;
+        margin-bottom: 0.25rem;
       }
       .chat-date {
         font-size: 0.8rem;

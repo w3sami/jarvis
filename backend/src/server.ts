@@ -56,7 +56,7 @@ const start = async () => {
         }
       } catch (error) {
         request.log.error(error);
-        reply.status(500).send({ error: 'Internal Server Error' });
+        reply.status(500).send({ error });
       }
     });
 
@@ -69,7 +69,7 @@ const start = async () => {
         return rows;
       } catch (error) {
         request.log.error(error);
-        reply.status(500).send({ error: 'Internal Server Error' });
+        reply.status(500).send({ error });
       }
     });
 
@@ -81,7 +81,7 @@ const start = async () => {
           'SELECT messages FROM chat WHERE id = ?',
           [id]
         );
-        
+
         if (rows.length === 0) {
           reply.status(404).send({ error: 'Thread not found' });
           return;
@@ -90,7 +90,7 @@ const start = async () => {
         return { messages: JSON.parse(rows[0].messages) };
       } catch (error) {
         request.log.error(error);
-        reply.status(500).send({ error: 'Internal Server Error' });
+        reply.status(500).send({ error });
       }
     });
 
