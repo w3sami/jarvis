@@ -1,14 +1,8 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import {
-  ChatService,
-  ChatMessage,
-  ChatErrorType,
-  BaseMessage,
-  ErrorMessage,
-  ToolMessage,
-} from './chat.service';
+import { ChatService, ChatErrorType } from './chat.service';
+import { ChatMessage } from './chat-message.model';
 
 export interface ApiEndpoint {
   id: 'chat' | 'generate';
@@ -54,7 +48,7 @@ export class ChatComponent {
     if (!this.messages.length) return;
 
     const lastMessage = this.messages[this.messages.length - 1];
-    if (!this.isBaseMessage(lastMessage)) return;
+    if (!lastMessage.isBaseMessage()) return;
 
     const currentLength = lastMessage.content.length;
     const targetLength = text.length;
@@ -88,23 +82,8 @@ export class ChatComponent {
     }, 0);
   }
 
-  // Type guard methods
-  isBaseMessage(message: ChatMessage): message is BaseMessage {
-    return message.type === 'message';
-  }
-
-  isErrorMessage(message: ChatMessage): message is ErrorMessage {
-    return message.type === 'error';
-  }
-
-  isToolMessage(message: ChatMessage): message is ToolMessage {
-    return message.type === 'tool';
-  }
-
   toggleErrorDetails(message: ChatMessage) {
-    if (this.isErrorMessage(message)) {
-      message.showDetails = !message.showDetails;
-    }
+    message.toggleErrorDetails();
   }
 
   handleKeyDown(event: KeyboardEvent) {
@@ -126,20 +105,15 @@ export class ChatComponent {
     this.prompt = ''; // Clear input immediately after getting the value
 
     // Add user message
-    const userMessage: BaseMessage = {
-      type: 'message',
-      role: 'user',
-      content: userPrompt,
-    };
+    const userMessage = ChatMessage.createBaseMessage('user', userPrompt);
     this.messages.push(userMessage);
 
     // Add initial assistant message
-    const assistantMessage: BaseMessage = {
-      type: 'message',
-      role: 'assistant',
-      content: '',
-      isTyping: true,
-    };
+    const assistantMessage = ChatMessage.createBaseMessage(
+      'assistant',
+      '',
+      true,
+    );
     this.messages.push(assistantMessage);
 
     // Scroll to bottom after adding messages
@@ -162,16 +136,14 @@ export class ChatComponent {
         }
 
         // Add error message to the chat
-        const timeoutMessage: ErrorMessage = {
-          type: 'error',
-          role: 'assistant',
-          content: '',
-          error: {
+        const timeoutMessage = ChatMessage.createErrorMessage(
+          'assistant',
+          {
             type: ChatErrorType.TIMEOUT,
             message: 'Request timed out after 2 minutes',
           },
-          showDetails: false,
-        };
+          false,
+        );
         this.messages.push(timeoutMessage);
 
         this.cancelStream();
@@ -204,13 +176,11 @@ export class ChatComponent {
             }
 
             // Add error message
-            const errorMessage: ErrorMessage = {
-              type: 'error',
-              role: 'assistant',
-              content: '',
-              error: response.error,
-              showDetails: false,
-            };
+            const errorMessage = ChatMessage.createErrorMessage(
+              'assistant',
+              response.error,
+              false,
+            );
             this.messages.push(errorMessage);
             this.scrollToBottom();
           } else if (response.content) {

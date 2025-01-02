@@ -1,6 +1,7 @@
 import { Injectable } from '@angular/core';
 import { Observable, from, defer, throwError, EMPTY } from 'rxjs';
 import { map, catchError, takeUntil, mergeMap, expand } from 'rxjs/operators';
+import { ApiMessage, ChatMessage } from './chat-message.model';
 
 export enum ChatErrorType {
   TIMEOUT = 'TIMEOUT',
@@ -17,35 +18,6 @@ export interface ChatError {
   message: string;
   details?: any;
 }
-
-export interface BaseMessage {
-  role: 'user' | 'assistant' | 'system';
-  content: string;
-  isTyping?: boolean;
-  type: 'message';
-}
-
-export interface ErrorMessage {
-  role: 'user' | 'assistant' | 'system';
-  content: string;
-  isTyping?: boolean;
-  type: 'error';
-  error: ChatError;
-  showDetails?: boolean;
-}
-
-export interface ToolMessage {
-  role: 'user' | 'assistant' | 'system';
-  content: string;
-  isTyping?: boolean;
-  type: 'tool';
-  toolCalls: any[];
-  toolCallId?: string;
-  name?: string;
-  toolResponse?: string;
-}
-
-export type ChatMessage = BaseMessage | ErrorMessage | ToolMessage;
 
 export interface StreamResponse {
   content: string;
@@ -150,22 +122,13 @@ export class ChatService {
     });
   }
 
-  // Type guard functions
-  private isErrorMessage(msg: ChatMessage): msg is ErrorMessage {
-    return msg.type === 'error';
-  }
-
-  private isToolMessage(msg: ChatMessage): msg is ToolMessage {
-    return msg.type === 'tool';
-  }
-
   private formatMessages(
     messages: ChatMessage[],
     endpoint: 'chat' | 'generate',
-  ): any {
+  ): { prompt?: string; messages?: ApiMessage[] } {
     // Remove the last message if it's an empty assistant message
     const messagesWithoutLast = messages.slice(0, -1).filter((msg) => {
-      if (this.isErrorMessage(msg)) {
+      if (msg.isErrorMessage()) {
         return msg.error.type === ChatErrorType.TOOL;
       }
       return true;
@@ -180,24 +143,7 @@ export class ChatService {
     }
 
     return {
-      messages: messagesWithoutLast.map((msg) => {
-        const baseMessage = {
-          role: msg.role,
-          content: msg.content,
-        };
-
-        if (this.isToolMessage(msg)) {
-          return {
-            ...baseMessage,
-            ...(msg.toolCalls && { tool_calls: msg.toolCalls }),
-            ...(msg.toolCallId && { tool_call_id: msg.toolCallId }),
-            ...(msg.name && { name: msg.name }),
-            ...(msg.toolResponse && { tool_response: msg.toolResponse }),
-          };
-        }
-
-        return baseMessage;
-      }),
+      messages: messagesWithoutLast.map((msg) => msg.toApiFormat()),
     };
   }
 

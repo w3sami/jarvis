@@ -5,12 +5,12 @@
       class="message"
       [class.user-message]="message.role === 'user'"
       [class.assistant-message]="message.role === 'assistant'"
-      [class.error-message]="isErrorMessage(message)"
-      [class.tool-message]="isToolMessage(message)"
+      [class.error-message]="message.isErrorMessage()"
+      [class.tool-message]="message.isToolMessage()"
     >
       <div class="message-content">
         <!-- Error Message Content -->
-        <div *ngIf="isErrorMessage(message)" class="error-content">
+        <div *ngIf="message.isErrorMessage()" class="error-content">
           <div class="error-type">{{ message.error.type }}</div>
           <div class="error-message-text">{{ message.error.message }}</div>
           <div *ngIf="message.error.details" class="error-details">
@@ -27,7 +27,7 @@
         </div>
 
         <!-- Tool Message Content -->
-        <div *ngIf="isToolMessage(message)" class="tool-content">
+        <div *ngIf="message.isToolMessage()" class="tool-content">
           <pre>{{ message.content }}</pre>
           <div class="tool-details">
             <div *ngIf="message.toolResponse" class="tool-response">
@@ -39,7 +39,7 @@
         <!-- Base Message Content -->
         <pre
           *ngIf="
-            isBaseMessage(message)
+            message.isBaseMessage()
           ">{{ message.content }}<span *ngIf="message.isTyping" class="cursor">▋</span></pre>
       </div>
     </div>
