@@ -1,11 +1,13 @@
-import { Component, ChangeDetectorRef } from '@angular/core';
+import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import {
   ChatService,
   ChatMessage,
   ChatErrorType,
-  ChatError,
+  BaseMessage,
+  ErrorMessage,
+  ToolMessage,
 } from './chat.service';
 
 export interface ApiEndpoint {
@@ -32,14 +34,11 @@ export class ChatComponent {
   ];
   selectedEndpoint: 'chat' | 'generate' = 'generate';
   private abortController: AbortController | null = null;
-  private typingSpeed = 1; // Milliseconds per character
+  private typingSpeed = 100;
   private typeTimeout: any = null;
   private streamTimeout: any = null;
 
-  constructor(
-    private chatService: ChatService,
-    private cdr: ChangeDetectorRef,
-  ) {}
+  constructor(private chatService: ChatService) {}
 
   cancelStream() {
     if (this.abortController) {
@@ -55,15 +54,24 @@ export class ChatComponent {
     if (!this.messages.length) return;
 
     const lastMessage = this.messages[this.messages.length - 1];
+    if (!this.isBaseMessage(lastMessage)) return;
+
     const currentLength = lastMessage.content.length;
     const targetLength = text.length;
 
     if (currentLength < targetLength) {
       lastMessage.content = text.slice(0, currentLength + 1);
 
+      // Calculate delay based on remaining characters
+      const remainingChars = targetLength - currentLength;
+      const percentRemaining = remainingChars / targetLength;
+      // Faster typing when more text remains, slower as we near the end
+      // Adding a small base delay (0.2) to prevent it from being too fast at the start
+      const dynamicDelay = (0.2 + percentRemaining) * this.typingSpeed;
+
       this.typeTimeout = setTimeout(() => {
         this.typeResponse(text);
-      }, this.typingSpeed);
+      }, dynamicDelay);
     } else {
       lastMessage.isTyping = false;
     }
@@ -80,8 +88,23 @@ export class ChatComponent {
     }, 0);
   }
 
+  // Type guard methods
+  isBaseMessage(message: ChatMessage): message is BaseMessage {
+    return message.type === 'message';
+  }
+
+  isErrorMessage(message: ChatMessage): message is ErrorMessage {
+    return message.type === 'error';
+  }
+
+  isToolMessage(message: ChatMessage): message is ToolMessage {
+    return message.type === 'tool';
+  }
+
   toggleErrorDetails(message: ChatMessage) {
-    message.showDetails = !message.showDetails;
+    if (this.isErrorMessage(message)) {
+      message.showDetails = !message.showDetails;
+    }
   }
 
   handleKeyDown(event: KeyboardEvent) {
@@ -103,17 +126,21 @@ export class ChatComponent {
     this.prompt = ''; // Clear input immediately after getting the value
 
     // Add user message
-    this.messages.push({
+    const userMessage: BaseMessage = {
+      type: 'message',
       role: 'user',
       content: userPrompt,
-    });
+    };
+    this.messages.push(userMessage);
 
     // Add initial assistant message
-    this.messages.push({
+    const assistantMessage: BaseMessage = {
+      type: 'message',
       role: 'assistant',
       content: '',
       isTyping: true,
-    });
+    };
+    this.messages.push(assistantMessage);
 
     // Scroll to bottom after adding messages
     this.scrollToBottom();
@@ -135,7 +162,8 @@ export class ChatComponent {
         }
 
         // Add error message to the chat
-        this.messages.push({
+        const timeoutMessage: ErrorMessage = {
+          type: 'error',
           role: 'assistant',
           content: '',
           error: {
@@ -143,7 +171,8 @@ export class ChatComponent {
             message: 'Request timed out after 2 minutes',
           },
           showDetails: false,
-        });
+        };
+        this.messages.push(timeoutMessage);
 
         this.cancelStream();
         this.scrollToBottom();
@@ -175,12 +204,14 @@ export class ChatComponent {
             }
 
             // Add error message
-            this.messages.push({
+            const errorMessage: ErrorMessage = {
+              type: 'error',
               role: 'assistant',
               content: '',
               error: response.error,
               showDetails: false,
-            });
+            };
+            this.messages.push(errorMessage);
             this.scrollToBottom();
           } else if (response.content) {
             this.currentResponse += response.content;

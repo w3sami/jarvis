@@ -18,17 +18,34 @@ export interface ChatError {
   details?: any;
 }
 
-export interface ChatMessage {
+export interface BaseMessage {
   role: 'user' | 'assistant' | 'system';
   content: string;
   isTyping?: boolean;
-  error?: ChatError;
+  type: 'message';
+}
+
+export interface ErrorMessage {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  isTyping?: boolean;
+  type: 'error';
+  error: ChatError;
   showDetails?: boolean;
-  toolCalls?: any[];
+}
+
+export interface ToolMessage {
+  role: 'user' | 'assistant' | 'system';
+  content: string;
+  isTyping?: boolean;
+  type: 'tool';
+  toolCalls: any[];
   toolCallId?: string;
   name?: string;
   toolResponse?: string;
 }
+
+export type ChatMessage = BaseMessage | ErrorMessage | ToolMessage;
 
 export interface StreamResponse {
   content: string;
@@ -133,14 +150,26 @@ export class ChatService {
     });
   }
 
+  // Type guard functions
+  private isErrorMessage(msg: ChatMessage): msg is ErrorMessage {
+    return msg.type === 'error';
+  }
+
+  private isToolMessage(msg: ChatMessage): msg is ToolMessage {
+    return msg.type === 'tool';
+  }
+
   private formatMessages(
     messages: ChatMessage[],
     endpoint: 'chat' | 'generate',
   ): any {
     // Remove the last message if it's an empty assistant message
-    const messagesWithoutLast = messages
-      .slice(0, -1)
-      .filter((msg) => !msg.error || msg.error.type === ChatErrorType.TOOL);
+    const messagesWithoutLast = messages.slice(0, -1).filter((msg) => {
+      if (this.isErrorMessage(msg)) {
+        return msg.error.type === ChatErrorType.TOOL;
+      }
+      return true;
+    });
 
     if (endpoint === 'generate') {
       return {
@@ -151,14 +180,24 @@ export class ChatService {
     }
 
     return {
-      messages: messagesWithoutLast.map((msg) => ({
-        role: msg.role,
-        content: msg.content,
-        ...(msg.toolCalls && { tool_calls: msg.toolCalls }),
-        ...(msg.toolCallId && { tool_call_id: msg.toolCallId }),
-        ...(msg.name && { name: msg.name }),
-        ...(msg.toolResponse && { tool_response: msg.toolResponse }),
-      })),
+      messages: messagesWithoutLast.map((msg) => {
+        const baseMessage = {
+          role: msg.role,
+          content: msg.content,
+        };
+
+        if (this.isToolMessage(msg)) {
+          return {
+            ...baseMessage,
+            ...(msg.toolCalls && { tool_calls: msg.toolCalls }),
+            ...(msg.toolCallId && { tool_call_id: msg.toolCallId }),
+            ...(msg.name && { name: msg.name }),
+            ...(msg.toolResponse && { tool_response: msg.toolResponse }),
+          };
+        }
+
+        return baseMessage;
+      }),
     };
   }
 
@@ -171,25 +210,25 @@ export class ChatService {
     try {
       const data = JSON.parse(jsonLine);
       if (data.message?.content) {
-        return [
-          {
-            content: data.message.content,
-            done: false,
-          },
-        ];
+        // Create a valid StreamResponse
+        const response: StreamResponse = {
+          content: data.message.content,
+          done: false,
+        };
+        return [response];
       }
     } catch (e) {
-      return [
-        {
-          content: '',
-          done: false,
-          error: {
-            type: ChatErrorType.PARSE,
-            message: 'Failed to parse server response',
-            details: { line, error: e },
-          },
+      // Create a StreamResponse with error
+      const errorResponse: StreamResponse = {
+        content: '',
+        done: false,
+        error: {
+          type: ChatErrorType.PARSE,
+          message: 'Failed to parse server response',
+          details: { line, error: e },
         },
-      ];
+      };
+      return [errorResponse];
     }
     return [];
   }
@@ -202,27 +241,31 @@ export class ChatService {
       const responses: StreamResponse[] = [];
 
       if (data.response) {
-        responses.push({
+        const contentResponse: StreamResponse = {
           content: data.response,
           done: false,
-        });
+        };
+        responses.push(contentResponse);
       }
       if (data.done) {
-        responses.push({ content: '', done: true });
+        const doneResponse: StreamResponse = {
+          content: '',
+          done: true,
+        };
+        responses.push(doneResponse);
       }
       return responses;
     } catch (e) {
-      return [
-        {
-          content: '',
-          done: false,
-          error: {
-            type: ChatErrorType.PARSE,
-            message: 'Failed to parse server response',
-            details: { line, error: e },
-          },
+      const errorResponse: StreamResponse = {
+        content: '',
+        done: false,
+        error: {
+          type: ChatErrorType.PARSE,
+          message: 'Failed to parse server response',
+          details: { line, error: e },
         },
-      ];
+      };
+      return [errorResponse];
     }
   }
 
