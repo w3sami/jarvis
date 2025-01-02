@@ -27,6 +27,7 @@ export interface StreamResponse {
   content: string;
   done: boolean;
   error?: ChatError;
+  isToolResponse?: boolean;
 }
 
 export interface ChatConfig {
@@ -205,11 +206,13 @@ export class ChatService {
               return [
                 {
                   content: `Tool Call: ${toolCall.name}\nArguments: ${JSON.stringify(toolCall.parameters, null, 2)}`,
-                  done: false
+                  done: false,
+                  isToolResponse: true
                 },
                 {
                   content: `Tool Response:\n${JSON.stringify(toolResult, null, 2)}`,
-                  done: false
+                  done: false,
+                  isToolResponse: true
                 }
               ];
             } catch (error: any) {

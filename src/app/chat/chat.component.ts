@@ -35,6 +35,7 @@ export class ChatComponent implements OnInit {
   private streamTimeout: any = null;
   private waitingInterval: any = null;
   private requestStartTime: number = 0;
+  public charsRemaining = 0;
 
   constructor(
     private route: ActivatedRoute,
@@ -102,9 +103,10 @@ export class ChatComponent implements OnInit {
       // Calculate delay based on remaining characters
       const remainingChars = targetLength - currentLength;
       const percentRemaining = remainingChars / targetLength;
+      this.charsRemaining = remainingChars;
       // Faster typing when more text remains, slower as we near the end
       // Adding a small base delay (0.2) to prevent it from being too fast at the start
-      const dynamicDelay = (1 - percentRemaining) * this.typingSpeed;
+      const dynamicDelay = 100 - remainingChars;
 
       this.typeTimeout = setTimeout(() => {
         this.typeResponse(text);
@@ -247,9 +249,20 @@ export class ChatComponent implements OnInit {
             this.messages.push(errorMessage);
             this.scrollToBottom();
           } else if (response.content) {
-            this.currentResponse += response.content;
-            clearTimeout(this.typeTimeout);
-            this.typeResponse(this.currentResponse);
+            if (response.isToolResponse) {
+              // For tool responses, update the message content immediately
+              const lastMessage = this.messages[this.messages.length - 1];
+              if (lastMessage && lastMessage.isBaseMessage()) {
+                lastMessage.content = lastMessage.content + (lastMessage.content ? '\n' : '') + response.content;
+                lastMessage.isTyping = false;
+                this.scrollToBottom();
+              }
+            } else {
+              // For regular responses, continue with the typing animation
+              this.currentResponse += response.content;
+              clearTimeout(this.typeTimeout);
+              this.typeResponse(this.currentResponse);
+            }
           }
         },
         error: (error) => {
