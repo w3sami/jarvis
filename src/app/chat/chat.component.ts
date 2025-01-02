@@ -31,6 +31,8 @@ export class ChatComponent {
   private typingSpeed = 100;
   private typeTimeout: any = null;
   private streamTimeout: any = null;
+  private waitingInterval: any = null;
+  private requestStartTime: number = 0;
 
   constructor(private chatService: ChatService) {}
 
@@ -42,6 +44,7 @@ export class ChatComponent {
     this.loading = false;
     clearTimeout(this.streamTimeout);
     clearTimeout(this.typeTimeout);
+    clearInterval(this.waitingInterval);
   }
 
   private async typeResponse(text: string) {
@@ -50,11 +53,23 @@ export class ChatComponent {
     const lastMessage = this.messages[this.messages.length - 1];
     if (!lastMessage.isBaseMessage()) return;
 
+    // If this is the first character being typed, initialize timing
+    if (lastMessage.content.length === 0) {
+      clearInterval(this.waitingInterval); // Stop the waiting timer
+      lastMessage.processTime =
+        Date.now() - (this.requestStartTime || Date.now());
+      lastMessage.responseTime = 0;
+    }
+
     const currentLength = lastMessage.content.length;
     const targetLength = text.length;
 
     if (currentLength < targetLength) {
       lastMessage.content = text.slice(0, currentLength + 1);
+
+      // Update response time as we type
+      lastMessage.responseTime =
+        Date.now() - (this.requestStartTime || Date.now());
 
       // Calculate delay based on remaining characters
       const remainingChars = targetLength - currentLength;
@@ -66,11 +81,27 @@ export class ChatComponent {
       this.typeTimeout = setTimeout(() => {
         this.typeResponse(text);
       }, dynamicDelay);
+      lastMessage.isTyping = true;
     } else {
       lastMessage.isTyping = false;
+      // Final update to response time
+      lastMessage.responseTime =
+        Date.now() - (this.requestStartTime || Date.now());
+      this.scrollToBottom();
     }
+  }
 
-    this.scrollToBottom();
+  formatTime(ms: number | undefined): string {
+    if (!ms) return '0s';
+
+    const seconds = Math.floor(ms / 1000);
+    const minutes = Math.floor(seconds / 60);
+    const remainingSeconds = seconds % 60;
+
+    if (minutes === 0) {
+      return `${remainingSeconds}s`;
+    }
+    return `${minutes}m ${remainingSeconds}s`;
   }
 
   private scrollToBottom() {
@@ -101,6 +132,9 @@ export class ChatComponent {
     // Cancel any existing stream
     this.cancelStream();
 
+    // Initialize request start time
+    this.requestStartTime = Date.now();
+
     const userPrompt = this.prompt.trim();
     this.prompt = ''; // Clear input immediately after getting the value
 
@@ -114,7 +148,16 @@ export class ChatComponent {
       '',
       true,
     );
+    assistantMessage.processTime = 0; // Initialize to 0 for waiting display
     this.messages.push(assistantMessage);
+
+    // Start waiting time interval
+    this.waitingInterval = setInterval(() => {
+      const lastMessage = this.messages[this.messages.length - 1];
+      if (lastMessage && lastMessage.isBaseMessage()) {
+        lastMessage.processTime = Date.now() - this.requestStartTime;
+      }
+    }, 100); // Update every 100ms
 
     // Scroll to bottom after adding messages
     this.scrollToBottom();
@@ -124,17 +167,9 @@ export class ChatComponent {
     this.abortController = new AbortController();
 
     // Set a 2-minute timeout for the entire stream
-    const TIMEOUT_DURATION = 120000; // 2 minutes
+    const TIMEOUT_DURATION = 1200000; // 2 minutes
     this.streamTimeout = setTimeout(() => {
       if (this.loading) {
-        // Remove the incomplete assistant message
-        if (
-          this.messages.length > 0 &&
-          this.messages[this.messages.length - 1].role === 'assistant'
-        ) {
-          this.messages.pop();
-        }
-
         // Add error message to the chat
         const timeoutMessage = ChatMessage.createErrorMessage(
           'assistant',

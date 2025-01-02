@@ -37,10 +37,22 @@
         </div>
 
         <!-- Base Message Content -->
+        <div class="timer" *ngIf="message.isBaseMessage()">
+          <ng-container
+            *ngIf="message.content === '' && message.role === 'assistant'"
+          >
+            [Waiting: {{ formatTime(message.processTime) }}] Thinking... </ng-container
+          ><ng-container
+            *ngIf="message.content !== '' && message.role === 'assistant'"
+          >
+            [Thinking: {{ formatTime(message.processTime) }}] [Total:
+            {{ formatTime(message.responseTime) }}]
+          </ng-container>
+        </div>
         <pre
           *ngIf="
             message.isBaseMessage()
-          ">{{ message.content }}<span *ngIf="message.isTyping" class="cursor">▋</span></pre>
+          ">{{ message.content }}<span class="cursor" [class.typing]="message.isTyping">▋</span></pre>
       </div>
     </div>
   </div>

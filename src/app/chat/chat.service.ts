@@ -125,7 +125,7 @@ export class ChatService {
   private formatMessages(
     messages: ChatMessage[],
     endpoint: 'chat' | 'generate',
-  ): { prompt?: string; messages?: ApiMessage[] } {
+  ): { prompt?: string; messages?: ApiMessage[]; context_length: number } {
     // Remove the last message if it's an empty assistant message
     const messagesWithoutLast = messages.slice(0, -1).filter((msg) => {
       if (msg.isErrorMessage()) {
@@ -136,6 +136,7 @@ export class ChatService {
 
     if (endpoint === 'generate') {
       return {
+        context_length: 8192,
         prompt: messagesWithoutLast
           .map((msg) => '[' + msg.role + ']: ' + msg.content)
           .join('\n'),
@@ -143,6 +144,7 @@ export class ChatService {
     }
 
     return {
+      context_length: 8192,
       messages: messagesWithoutLast.map((msg) => msg.toApiFormat()),
     };
   }

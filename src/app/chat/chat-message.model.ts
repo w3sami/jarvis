@@ -14,6 +14,8 @@ export interface MessageData {
   toolCallId?: string;
   name?: string;
   toolResponse?: string;
+  processTime?: number;
+  responseTime?: number;
 }
 
 interface BaseApiMessage {
@@ -41,12 +43,16 @@ export class ChatMessage {
   toolCallId?: string;
   name?: string;
   toolResponse?: string;
+  processTime?: number;
+  responseTime?: number;
 
   constructor(data: MessageData) {
     this.role = data.role;
     this.type = data.type;
     this.content = data.content;
     this.isTyping = data.isTyping;
+    this.processTime = data.processTime;
+    this.responseTime = data.responseTime;
 
     if (this.isErrorMessage()) {
       this.error = data.error!;

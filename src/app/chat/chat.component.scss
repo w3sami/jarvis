@@ -30,7 +30,7 @@
     border-radius: 4px;
     background-color: white;
     font-size: 14px;
-    
+
     &:disabled {
       background-color: #f5f5f5;
       cursor: not-allowed;
@@ -168,10 +168,23 @@
 }
 
 .cursor {
-  animation: blink 1s infinite;
+  animation: blink 0.5s infinite;
+  animation-play-state: paused;
+  display: none;
+}
+
+.cursor.typing {
+  animation-play-state: running;
+  display: inline-block;
 }
 
 @keyframes blink {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0; }
+  0%,
+  80% {
+    opacity: .3;
+  }
+  81%,
+  100% {
+    opacity: 0;
+  }
 }
