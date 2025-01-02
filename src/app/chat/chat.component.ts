@@ -1,7 +1,12 @@
 import { Component, ChangeDetectorRef } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
-import { ChatService, ChatMessage, ChatErrorType, ChatError } from './chat.service';
+import {
+  ChatService,
+  ChatMessage,
+  ChatErrorType,
+  ChatError,
+} from './chat.service';
 
 export interface ApiEndpoint {
   id: 'chat' | 'generate';
@@ -13,7 +18,7 @@ export interface ApiEndpoint {
   standalone: true,
   imports: [CommonModule, FormsModule],
   templateUrl: './chat.component.html',
-  styleUrl: './chat.component.scss'
+  styleUrl: './chat.component.scss',
 })
 export class ChatComponent {
   prompt: string = '';
@@ -23,7 +28,7 @@ export class ChatComponent {
 
   apiEndpoints: ApiEndpoint[] = [
     { id: 'generate', name: 'Code Generation API' },
-    { id: 'chat', name: 'Chat API' }
+    { id: 'chat', name: 'Chat API' },
   ];
   selectedEndpoint: 'chat' | 'generate' = 'generate';
   private abortController: AbortController | null = null;
@@ -33,7 +38,7 @@ export class ChatComponent {
 
   constructor(
     private chatService: ChatService,
-    private cdr: ChangeDetectorRef
+    private cdr: ChangeDetectorRef,
   ) {}
 
   cancelStream() {
@@ -100,14 +105,14 @@ export class ChatComponent {
     // Add user message
     this.messages.push({
       role: 'user',
-      content: userPrompt
+      content: userPrompt,
     });
 
     // Add initial assistant message
     this.messages.push({
       role: 'assistant',
       content: '',
-      isTyping: true
+      isTyping: true,
     });
 
     // Scroll to bottom after adding messages
@@ -122,7 +127,10 @@ export class ChatComponent {
     this.streamTimeout = setTimeout(() => {
       if (this.loading) {
         // Remove the incomplete assistant message
-        if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
+        if (
+          this.messages.length > 0 &&
+          this.messages[this.messages.length - 1].role === 'assistant'
+        ) {
           this.messages.pop();
         }
 
@@ -132,9 +140,9 @@ export class ChatComponent {
           content: '',
           error: {
             type: ChatErrorType.TIMEOUT,
-            message: 'Request timed out after 2 minutes'
+            message: 'Request timed out after 2 minutes',
           },
-          showDetails: false
+          showDetails: false,
         });
 
         this.cancelStream();
@@ -146,20 +154,23 @@ export class ChatComponent {
       const chatConfig = {
         model: 'qwen2.5-coder:32b-instruct-q4_K_M',
         endpoint: this.selectedEndpoint,
-        timeoutDuration: TIMEOUT_DURATION
+        timeoutDuration: TIMEOUT_DURATION,
       };
 
       const stream$ = await this.chatService.streamResponse(
         this.messages,
         chatConfig,
-        this.abortController.signal
+        this.abortController.signal,
       );
 
       stream$.subscribe({
         next: (response) => {
           if (response.error) {
             // Remove the incomplete assistant message
-            if (this.messages.length > 0 && this.messages[this.messages.length - 1].role === 'assistant') {
+            if (
+              this.messages.length > 0 &&
+              this.messages[this.messages.length - 1].role === 'assistant'
+            ) {
               this.messages.pop();
             }
 
@@ -168,7 +179,7 @@ export class ChatComponent {
               role: 'assistant',
               content: '',
               error: response.error,
-              showDetails: false
+              showDetails: false,
             });
             this.scrollToBottom();
           } else if (response.content) {
@@ -185,9 +196,8 @@ export class ChatComponent {
           this.loading = false;
           this.abortController = null;
           this.prompt = '';
-        }
+        },
       });
-
     } catch (error) {
       clearTimeout(this.streamTimeout);
       this.loading = false;

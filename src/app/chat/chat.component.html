@@ -1,43 +1,60 @@
 <div class="container">
   <div class="chat-container">
-    <div *ngFor="let message of messages" 
-         class="message" 
-         [class.user-message]="message.role === 'user'" 
-         [class.assistant-message]="message.role === 'assistant'"
-         [class.error-message]="message.error">
+    <div
+      *ngFor="let message of messages"
+      class="message"
+      [class.user-message]="message.role === 'user'"
+      [class.assistant-message]="message.role === 'assistant'"
+      [class.error-message]="message.error"
+    >
       <div class="message-content">
         <div *ngIf="message.error" class="error-content">
           <div class="error-type">{{ message.error.type }}</div>
           <div class="error-message-text">{{ message.error.message }}</div>
           <div *ngIf="message.error.details" class="error-details">
-            <button (click)="toggleErrorDetails(message)" class="details-toggle">
-              {{ message.showDetails ? 'Hide' : 'Show' }} Details
+            <button
+              (click)="toggleErrorDetails(message)"
+              class="details-toggle"
+            >
+              {{ message.showDetails ? "Hide" : "Show" }} Details
             </button>
-            <pre *ngIf="message.showDetails">{{ message.error.details | json }}</pre>
+            <pre *ngIf="message.showDetails">{{
+              message.error.details | json
+            }}</pre>
           </div>
         </div>
-        <pre *ngIf="!message.error">{{ message.content }}<span *ngIf="message.isTyping" class="cursor">▋</span></pre>
+        <pre
+          *ngIf="
+            !message.error
+          ">{{ message.content }}<span *ngIf="message.isTyping" class="cursor">▋</span></pre>
       </div>
     </div>
   </div>
 
   <div class="input-section">
     <div class="controls">
-      <select [(ngModel)]="selectedEndpoint" [disabled]="loading" class="api-select">
+      <select
+        [(ngModel)]="selectedEndpoint"
+        [disabled]="loading"
+        class="api-select"
+      >
         <option *ngFor="let endpoint of apiEndpoints" [value]="endpoint.id">
-          {{endpoint.name}}
+          {{ endpoint.name }}
         </option>
       </select>
       <textarea
         [(ngModel)]="prompt"
         placeholder="Enter your message here... (Press Enter to send, Shift+Enter for new line)"
-        (keydown)="handleKeyDown($event)"></textarea>
+        (keydown)="handleKeyDown($event)"
+      ></textarea>
     </div>
     <div class="button-group">
       <button [disabled]="loading" (click)="sendPrompt()">
-        {{ loading ? 'Sending...' : 'Send' }}
+        {{ loading ? "Sending..." : "Send" }}
       </button>
-      <button (click)="cancelStream()" *ngIf="loading" class="cancel">Cancel</button>
+      <button (click)="cancelStream()" *ngIf="loading" class="cancel">
+        Cancel
+      </button>
     </div>
   </div>
 </div>

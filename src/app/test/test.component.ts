@@ -7,7 +7,7 @@ import { CommonModule } from '@angular/common';
   standalone: true,
   imports: [CommonModule],
   templateUrl: './test.component.html',
-  styleUrls: ['./test.component.scss']
+  styleUrls: ['./test.component.scss'],
 })
 export class TestComponent implements OnInit {
   message: string = '';
@@ -26,7 +26,7 @@ export class TestComponent implements OnInit {
       },
       error: (error) => {
         this.error = 'Error fetching message: ' + error.message;
-      }
+      },
     });
   }
 }

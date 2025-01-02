@@ -9,7 +9,7 @@ export enum ChatErrorType {
   STREAM = 'STREAM',
   PARSE = 'PARSE',
   UNKNOWN = 'UNKNOWN',
-  TOOL = 'TOOL'
+  TOOL = 'TOOL',
 }
 
 export interface ChatError {
@@ -43,13 +43,13 @@ export interface ChatConfig {
 }
 
 @Injectable({
-  providedIn: 'root'
+  providedIn: 'root',
 })
 export class ChatService {
   streamResponse(
     messages: ChatMessage[],
     config: ChatConfig,
-    signal: AbortSignal
+    signal: AbortSignal,
   ): Observable<StreamResponse> {
     const endpoint = config.endpoint === 'chat' ? '/api/chat' : '/api/generate';
 
@@ -59,20 +59,25 @@ export class ChatService {
         signal.addEventListener('abort', () => fetchController.abort());
       }
 
-      return from(fetch(endpoint, {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Accept': config.endpoint === 'chat' ? 'application/json' : 'text/event-stream',
-        },
-        body: JSON.stringify({
-          model: config.model,
-          stream: true,
-          ...this.formatMessages(messages, config.endpoint)
+      return from(
+        fetch(endpoint, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept:
+              config.endpoint === 'chat'
+                ? 'application/json'
+                : 'text/event-stream',
+          },
+          body: JSON.stringify({
+            model: config.model,
+            stream: true,
+            ...this.formatMessages(messages, config.endpoint),
+          }),
+          signal: fetchController.signal,
         }),
-        signal: fetchController.signal
-      })).pipe(
-        mergeMap(response => {
+      ).pipe(
+        mergeMap((response) => {
           if (!response.ok) {
             throw new Error(`HTTP error! status: ${response.status}`);
           }
@@ -86,7 +91,7 @@ export class ChatService {
 
           // Create an observable that reads the stream
           return defer(() => from(reader.read())).pipe(
-            expand(result => {
+            expand((result) => {
               if (result.done) {
                 return EMPTY;
               }
@@ -112,39 +117,48 @@ export class ChatService {
               }
 
               // Return the last response or an empty one
-              return responses[responses.length - 1] || { content: '', done: false };
+              return (
+                responses[responses.length - 1] || { content: '', done: false }
+              );
             }),
-            catchError(error => this.handleStreamError(error))
+            catchError((error) => this.handleStreamError(error)),
           );
         }),
-        takeUntil(new Observable(subscriber => {
-          signal?.addEventListener('abort', () => subscriber.next());
-        }))
+        takeUntil(
+          new Observable((subscriber) => {
+            signal?.addEventListener('abort', () => subscriber.next());
+          }),
+        ),
       );
     });
   }
 
-  private formatMessages(messages: ChatMessage[], endpoint: 'chat' | 'generate'): any {
+  private formatMessages(
+    messages: ChatMessage[],
+    endpoint: 'chat' | 'generate',
+  ): any {
     // Remove the last message if it's an empty assistant message
-    const messagesWithoutLast = messages.slice(0, -1).filter(msg => !msg.error || msg.error.type === ChatErrorType.TOOL);
+    const messagesWithoutLast = messages
+      .slice(0, -1)
+      .filter((msg) => !msg.error || msg.error.type === ChatErrorType.TOOL);
 
     if (endpoint === 'generate') {
       return {
         prompt: messagesWithoutLast
-          .map(msg => '[' + msg.role + ']: ' + msg.content)
-          .join('\n')
+          .map((msg) => '[' + msg.role + ']: ' + msg.content)
+          .join('\n'),
       };
     }
 
     return {
-      messages: messagesWithoutLast.map(msg => ({
+      messages: messagesWithoutLast.map((msg) => ({
         role: msg.role,
         content: msg.content,
         ...(msg.toolCalls && { tool_calls: msg.toolCalls }),
         ...(msg.toolCallId && { tool_call_id: msg.toolCallId }),
         ...(msg.name && { name: msg.name }),
-        ...(msg.toolResponse && { tool_response: msg.toolResponse })
-      }))
+        ...(msg.toolResponse && { tool_response: msg.toolResponse }),
+      })),
     };
   }
 
@@ -157,21 +171,25 @@ export class ChatService {
     try {
       const data = JSON.parse(jsonLine);
       if (data.message?.content) {
-        return [{
-          content: data.message.content,
-          done: false
-        }];
+        return [
+          {
+            content: data.message.content,
+            done: false,
+          },
+        ];
       }
     } catch (e) {
-      return [{
-        content: '',
-        done: false,
-        error: {
-          type: ChatErrorType.PARSE,
-          message: 'Failed to parse server response',
-          details: { line, error: e }
-        }
-      }];
+      return [
+        {
+          content: '',
+          done: false,
+          error: {
+            type: ChatErrorType.PARSE,
+            message: 'Failed to parse server response',
+            details: { line, error: e },
+          },
+        },
+      ];
     }
     return [];
   }
@@ -186,7 +204,7 @@ export class ChatService {
       if (data.response) {
         responses.push({
           content: data.response,
-          done: false
+          done: false,
         });
       }
       if (data.done) {
@@ -194,15 +212,17 @@ export class ChatService {
       }
       return responses;
     } catch (e) {
-      return [{
-        content: '',
-        done: false,
-        error: {
-          type: ChatErrorType.PARSE,
-          message: 'Failed to parse server response',
-          details: { line, error: e }
-        }
-      }];
+      return [
+        {
+          content: '',
+          done: false,
+          error: {
+            type: ChatErrorType.PARSE,
+            message: 'Failed to parse server response',
+            details: { line, error: e },
+          },
+        },
+      ];
     }
   }
 
@@ -226,8 +246,8 @@ export class ChatService {
       error: {
         type: errorType,
         message: error.message || 'An error occurred',
-        details: error
-      }
+        details: error,
+      },
     }));
   }
 }
