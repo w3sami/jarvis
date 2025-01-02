@@ -104,7 +104,7 @@ export class ChatComponent implements OnInit {
       const percentRemaining = remainingChars / targetLength;
       // Faster typing when more text remains, slower as we near the end
       // Adding a small base delay (0.2) to prevent it from being too fast at the start
-      const dynamicDelay = (0.2 + percentRemaining) * this.typingSpeed;
+      const dynamicDelay = (1 - percentRemaining) * this.typingSpeed;
 
       this.typeTimeout = setTimeout(() => {
         this.typeResponse(text);

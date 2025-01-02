@@ -1,13 +1,12 @@
 import { Component } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { ChatListComponent } from './chat-list.component';
-import { ChatComponent } from './chat.component';
 import { RouterOutlet } from '@angular/router';
 
 @Component({
   selector: 'app-chat-container',
   standalone: true,
-  imports: [CommonModule, ChatListComponent, ChatComponent, RouterOutlet],
+  imports: [CommonModule, ChatListComponent, RouterOutlet],
   template: `
     <div class="chat-container">
       <div class="chat-list-panel">

@@ -1,8 +1,11 @@
 import { Injectable } from '@angular/core';
-import { Observable, from, defer, throwError, EMPTY } from 'rxjs';
+import {Observable, from, defer, throwError, EMPTY, firstValueFrom} from 'rxjs';
 import { map, catchError, takeUntil, mergeMap, expand } from 'rxjs/operators';
-import { ApiMessage, ChatMessage } from './chat-message.model';
+import { ChatMessage } from './chat-message.model';
+import { ApiMessage } from './api-message.model';
 import { ChatApiService } from './chat-api.service';
+import { ChatResponseParserService } from './chat-response-parser.service';
+import {tools} from './tools';
 
 export enum ChatErrorType {
   TIMEOUT = 'TIMEOUT',
@@ -39,7 +42,23 @@ export class ChatService {
   private currentThreadId?: number;
   reloadThreadList?: Function;
 
-  constructor(private chatApiService: ChatApiService) {}
+  constructor(
+    private chatApiService: ChatApiService,
+    private responseParser: ChatResponseParserService
+  ) {}
+
+  private async executeTool(toolName: string, parameters: Record<string, any>): Promise<any> {
+    try {
+      return  await this.chatApiService.tool(toolName, parameters);
+    } catch (error: any) {
+      throw {
+        type: ChatErrorType.TOOL,
+        message: error.message || 'Tool execution failed',
+        details: error
+      };
+    }
+  }
+
   streamResponse(
     messages: ChatMessage[],
     config: ChatConfig,
@@ -91,7 +110,7 @@ export class ChatService {
               }
               return from(reader.read());
             }),
-            map(({ done, value }) => {
+            mergeMap(async ({ done, value }) => {
               if (done) {
                 return { content: '', done: true } as StreamResponse;
               }
@@ -101,28 +120,27 @@ export class ChatService {
               buffer = lines.pop() || '';
 
               // Process all complete lines
-              const responses: StreamResponse[] = [];
+              const allResponses: StreamResponse[] = [];
               for (const line of lines) {
                 if (config.endpoint === 'chat') {
-                  responses.push(...this.processChatApiLine(line));
+                  const responses = await this.processChatApiLine(line);
+                  allResponses.push(...responses);
                 } else {
-                  responses.push(...this.processGenerateApiLine(line));
+                  allResponses.push(...this.processGenerateApiLine(line));
                 }
               }
 
               // Return the last response or an empty one
-              return (
-                responses[responses.length - 1] || { content: '', done: false }
-              );
+              return allResponses[allResponses.length - 1] || { content: '', done: false };
             }),
-            catchError((error) => this.handleStreamError(error)),
+            catchError((error) => this.handleStreamError(error))
           );
         }),
         takeUntil(
           new Observable((subscriber) => {
             signal?.addEventListener('abort', () => subscriber.next());
-          }),
-        ),
+          })
+        )
       );
     });
   }
@@ -130,7 +148,7 @@ export class ChatService {
   private formatMessages(
     messages: ChatMessage[],
     endpoint: 'chat' | 'generate',
-  ): { prompt?: string; messages?: ApiMessage[]; context_length: number } {
+  ): { prompt?: string; messages?: ApiMessage[]; context_length: number, tools?: any[] } {
     // Remove the last message if it's an empty assistant message
     const messagesWithoutLast = messages.slice(0, -1).filter((msg) => {
       if (msg.isErrorMessage()) {
@@ -148,42 +166,97 @@ export class ChatService {
       };
     }
 
+
+
     return {
       context_length: 8192,
-      messages: messagesWithoutLast.map((msg) => msg.toApiFormat()),
+      messages: [...messagesWithoutLast.map((msg) => msg.toApiFormat())],
+      tools
     };
   }
 
-  private processChatApiLine(line: string): StreamResponse[] {
+  private async processChatApiLine(line: string): Promise<StreamResponse[]> {
     const jsonLine = line.startsWith('data: ') ? line.slice(6) : line;
+
     if (jsonLine.trim() === '[DONE]') {
       return [{ content: '', done: true }];
     }
 
     try {
       const data = JSON.parse(jsonLine);
-      if (data.message?.content) {
-        // Create a valid StreamResponse
-        const response: StreamResponse = {
-          content: data.message.content,
-          done: false,
-        };
-        return [response];
+
+      // Early return if no message
+      if (!data.message) {
+        return [];
       }
+
+      // Process the response using the parser service
+      const messages = this.responseParser.parseResponse(data);
+
+      // Handle tool calls if present
+      for (const message of messages) {
+        if (message.isToolMessage() && message.toolCalls?.length) {
+          for (const toolCall of message.toolCalls) {
+            try {
+              // Execute the tool
+              const toolResult = await this.executeTool(toolCall.name, toolCall.parameters);
+
+              // Return both the tool call and its result
+              return [
+                {
+                  content: `Tool Call: ${toolCall.name}\nArguments: ${JSON.stringify(toolCall.parameters, null, 2)}`,
+                  done: false
+                },
+                {
+                  content: `Tool Response:\n${JSON.stringify(toolResult, null, 2)}`,
+                  done: false
+                }
+              ];
+            } catch (error: any) {
+              return [{
+                content: '',
+                done: false,
+                error: error.type ? error : {
+                  type: ChatErrorType.TOOL,
+                  message: error.message || 'Tool execution failed',
+                  details: error
+                }
+              }];
+            }
+          }
+        }
+      }
+
+      // For non-tool messages, return content as before
+      const content = this.messagesToContent(messages);
+      return [{
+        content: content || data.message.content,
+        done: data.done ?? false
+      }];
+
     } catch (e) {
-      // Create a StreamResponse with error
-      const errorResponse: StreamResponse = {
+      return [{
         content: '',
         done: false,
         error: {
           type: ChatErrorType.PARSE,
           message: 'Failed to parse server response',
-          details: { line, error: e },
-        },
-      };
-      return [errorResponse];
+          details: { line, error: e }
+        }
+      }];
     }
-    return [];
+  }
+
+  private messagesToContent(messages: ChatMessage[]): string {
+    return messages
+      .map(message => {
+        if (message.isBaseMessage()) {
+          return message.content;
+        }
+        return '';
+      })
+      .filter(content => content)
+      .join('\n\n');
   }
 
   private processGenerateApiLine(line: string): StreamResponse[] {

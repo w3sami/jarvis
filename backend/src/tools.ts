@@ -187,9 +187,37 @@ class EditTool {
           'The `view_range` parameter is not allowed when `path` points to a directory.'
         );
       }
-      // Implementation for directory listing would go here
-      // You might want to use a different approach for directory listing in Node.js
-      return { output: 'Directory listing not implemented' };
+
+      try {
+        // Read all files in the directory
+        const files = await fs.readdir(filePath);
+
+        // Get absolute paths for all files
+        const filePaths = files.map(file => path.join(filePath, file));
+
+        // Get stats for each file to determine if it's a directory
+        const fileStats = await Promise.all(
+          filePaths.map(async (filePath) => {
+            const stat = await fs.stat(filePath);
+            return {
+              path: filePath,
+              isDirectory: stat.isDirectory()
+            };
+          })
+        );
+
+        // Format the output
+        const output = fileStats.map(file => (
+          file.path
+        ));
+
+        return {output: output.join('\n')};
+
+      } catch (error) {
+        throw this.createToolError(
+          String(error)
+        );
+      }
     }
 
     let fileContent = await this.readFile(filePath);

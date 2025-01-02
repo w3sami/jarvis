@@ -1,6 +1,6 @@
 import { Injectable } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
-import { Observable } from 'rxjs';
+import {firstValueFrom, Observable} from 'rxjs';
 import { environment } from '../../environments/environment';
 
 export interface ChatThread {
@@ -17,7 +17,7 @@ export interface ChatMessages {
   providedIn: 'root',
 })
 export class ChatApiService {
-  private apiUrl = `${environment.apiUrl}/chat`;
+  private apiUrl = `${environment.apiUrl}/_chat`;
 
   constructor(private http: HttpClient) {}
 
@@ -47,5 +47,11 @@ export class ChatApiService {
   // Delete a thread
   deleteThread(threadId: number): Observable<{ success: boolean }> {
     return this.http.delete<{ success: boolean }>(`${this.apiUrl}/${threadId}`);
+  }
+
+  tool(toolName: string,parameters: Record<string, any> ): Promise<any> {
+    return firstValueFrom(
+      this.http.post(`/api/tools/${toolName}`, parameters)
+    );
   }
 }

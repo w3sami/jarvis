@@ -1,6 +1,18 @@
 {
-  "/api/chat": {
+  "/api/_chat": {
     "target": "http://localhost:3000",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "debug"
+  },
+  "/api/tools": {
+    "target": "http://localhost:3000",
+    "secure": false,
+    "changeOrigin": true,
+    "logLevel": "debug"
+  },
+  "/api/chat": {
+    "target": "http://host.docker.internal:11434",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug"

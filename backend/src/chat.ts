@@ -25,7 +25,7 @@ export function registerChatRoutes(server: FastifyInstance) {
   const pool = mysql.createPool(dbConfig);
 
   // Store or update chat thread and messages
-  server.post<{Body: ChatRequest}>('/api/chat', async (request, reply) => {
+  server.post<{Body: ChatRequest}>('/api/_chat', async (request, reply) => {
     const { id, title, messages } = request.body;
     try {
       if (id) {
@@ -50,7 +50,7 @@ export function registerChatRoutes(server: FastifyInstance) {
   });
 
   // Get list of threads
-  server.get('/api/chat/threads', async (request, reply) => {
+  server.get('/api/_chat/threads', async (request, reply) => {
     try {
       const [rows] = await pool.execute(
         'SELECT id, title, updated_at FROM chat ORDER BY updated_at DESC'
@@ -63,7 +63,7 @@ export function registerChatRoutes(server: FastifyInstance) {
   });
 
   // Get messages by thread ID
-  server.get<{Params: IdParams}>('/api/chat/:id', async (request, reply) => {
+  server.get<{Params: IdParams}>('/api/_chat/:id', async (request, reply) => {
     const { id } = request.params;
     try {
       const [rows]: any = await pool.execute(
@@ -84,7 +84,7 @@ export function registerChatRoutes(server: FastifyInstance) {
   });
 
   // Delete thread by ID
-  server.delete<{Params: IdParams}>('/api/chat/:id', async (request, reply) => {
+  server.delete<{Params: IdParams}>('/api/_chat/:id', async (request, reply) => {
     const { id } = request.params;
     try {
       const [result]: any = await pool.execute(
