@@ -37,6 +37,7 @@ export interface ChatConfig {
 })
 export class ChatService {
   private currentThreadId?: number;
+  reloadThreadList?: Function;
 
   constructor(private chatApiService: ChatApiService) {}
   streamResponse(
@@ -228,6 +229,9 @@ export class ChatService {
       .saveThread(title, messages, this.currentThreadId)
       .pipe(
         map((response: any) => {
+          if (!this.currentThreadId) {
+            this.reloadThreadList?.();
+          }
           this.currentThreadId = response.id;
           return response.id;
         }),

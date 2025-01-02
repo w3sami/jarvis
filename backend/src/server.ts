@@ -94,6 +94,27 @@ const start = async () => {
       }
     });
 
+    // Delete thread by ID
+    server.delete<{Params: IdParams}>('/api/chat/:id', async (request, reply) => {
+      const { id } = request.params;
+      try {
+        const [result]: any = await pool.execute(
+          'DELETE FROM chat WHERE id = ?',
+          [id]
+        );
+
+        if (result.affectedRows === 0) {
+          reply.status(404).send({ error: 'Thread not found' });
+          return;
+        }
+
+        return { success: true };
+      } catch (error) {
+        request.log.error(error);
+        reply.status(500).send({ error });
+      }
+    });
+
     // Run the server
     await server.listen({ port: 3000, host: '0.0.0.0' });
     console.log('Server is running on http://localhost:3000');

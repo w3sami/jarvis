@@ -43,4 +43,9 @@ export class ChatApiService {
   getMessages(threadId: number): Observable<ChatMessages> {
     return this.http.get<ChatMessages>(`${this.apiUrl}/${threadId}`);
   }
+
+  // Delete a thread
+  deleteThread(threadId: number): Observable<{ success: boolean }> {
+    return this.http.delete<{ success: boolean }>(`${this.apiUrl}/${threadId}`);
+  }
 }
