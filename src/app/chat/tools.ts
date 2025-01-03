@@ -166,7 +166,7 @@ export const tools = [
       "type": "function",
       "function": {
         "name": "grep",
-        "description": "Search for a pattern in a file",
+        "description": "Search for a pattern recursively in files.",
         "parameters": {
           "type": "object",
           "properties": {
@@ -176,7 +176,7 @@ export const tools = [
             },
             "filename": {
               "type": "string",
-              "description": "File to search in"
+              "description": "File to search in Use --include for filtering file types. Do not use ** glob patterns."
             },
             "linesBefore": {
               "type": "number",

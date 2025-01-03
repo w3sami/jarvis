@@ -156,8 +156,8 @@ export class ChatComponent implements OnInit {
     }
   }
 
-  async sendPrompt() {
-    if (!this.prompt.trim()) return;
+  async sendPrompt(followUp: boolean = false) {
+    if (!followUp && !this.prompt.trim()) return;
 
     // Cancel any existing stream
     this.cancelStream();
@@ -165,12 +165,14 @@ export class ChatComponent implements OnInit {
     // Initialize request start time
     this.requestStartTime = Date.now();
 
-    const userPrompt = this.prompt.trim();
-    this.prompt = ''; // Clear input immediately after getting the value
+    if (!followUp) {
+      const userPrompt = this.prompt.trim();
+      this.prompt = ''; // Clear input immediately after getting the value
 
-    // Add user message
-    const userMessage = ChatMessage.createBaseMessage('user', userPrompt);
-    this.messages.push(userMessage);
+      // Add user message
+      const userMessage = ChatMessage.createBaseMessage('user', userPrompt);
+      this.messages.push(userMessage);
+    }
 
     // Add initial assistant message
     const assistantMessage = ChatMessage.createBaseMessage(
@@ -248,6 +250,14 @@ export class ChatComponent implements OnInit {
             );
             this.messages.push(errorMessage);
             this.scrollToBottom();
+            if (response.error.details.type === 'TOOL' && response.error.details.error?.error) {
+              this.messages.push(ChatMessage.createBaseMessage(
+                'assistant',
+                'tool errored with: ' + response.error.details.error.error,
+                false,
+              ));
+              this.sendPrompt(true);
+            }
           } else if (response.content) {
             if (response.isToolResponse) {
               // For tool responses, update the message content immediately
@@ -256,6 +266,8 @@ export class ChatComponent implements OnInit {
                 lastMessage.content = lastMessage.content + (lastMessage.content ? '\n' : '') + response.content;
                 lastMessage.isTyping = false;
                 this.scrollToBottom();
+
+                this.sendPrompt(true);
               }
             } else {
               // For regular responses, continue with the typing animation

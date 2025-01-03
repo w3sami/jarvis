@@ -225,15 +225,11 @@ export class ChatService {
               // Tool executed successfully
               if (toolResponse.output) {
                 return [
-                  // First show the tool call
                   {
-                    content: `Tool Call: ${toolCall.name}\nArguments: ${JSON.stringify(toolCall.parameters, null, 2)}`,
-                    done: false,
-                    isToolResponse: true
-                  },
-                  // Then show the tool response
-                  {
-                    content: `Tool Response:\n${toolResponse.output}`,
+                    content: `Tool Call: ${toolCall.name}
+Arguments: ${JSON.stringify(toolCall.parameters, null, 2)}
+Tool Response:
+${toolResponse.output}`,
                     done: false,
                     isToolResponse: true
                   }

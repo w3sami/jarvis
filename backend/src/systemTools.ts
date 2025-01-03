@@ -75,7 +75,7 @@ class SystemTools extends BaseTools {
   ): Promise<ToolResponse> {
     return this.processToolResponse(
       async () => {
-        const command = `grep -n -B ${linesBefore} -A ${linesAfter} "${query}" "${filename}"`;
+        const command = `grep -E -r -n -B ${linesBefore} -A ${linesAfter} "${query}" ${filename}`;
         const { stdout, stderr } = await execAsync(command);
         return { stdout, stderr };
       },
