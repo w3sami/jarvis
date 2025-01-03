@@ -28,7 +28,7 @@ export class ChatComponent implements OnInit {
     { id: 'generate', name: 'Code Generation API' },
     { id: 'chat', name: 'Chat API' },
   ];
-  selectedEndpoint: 'chat' | 'generate' = 'generate';
+  selectedEndpoint: 'chat' | 'generate' = 'chat';
   private abortController: AbortController | null = null;
   private typingSpeed = 100;
   private typeTimeout: any = null;

@@ -36,6 +36,11 @@ export interface ChatConfig {
   timeoutDuration?: number;
 }
 
+export interface ToolResponse {
+  output?: string;
+  error?: string;
+}
+
 @Injectable({
   providedIn: 'root',
 })
@@ -200,26 +205,55 @@ export class ChatService {
           for (const toolCall of message.toolCalls) {
             try {
               // Execute the tool
-              const toolResult = await this.executeTool(toolCall.name, toolCall.parameters);
+              const toolResponse: ToolResponse = await this.executeTool(
+                toolCall.name,
+                toolCall.parameters
+              );
 
-              // Return both the tool call and its result
-              return [
-                {
-                  content: `Tool Call: ${toolCall.name}\nArguments: ${JSON.stringify(toolCall.parameters, null, 2)}`,
+              // If there was an error, return it as a stream response
+              if (toolResponse.error) {
+                return [{
+                  content: '',
                   done: false,
-                  isToolResponse: true
-                },
-                {
-                  content: `Tool Response:\n${JSON.stringify(toolResult, null, 2)}`,
-                  done: false,
-                  isToolResponse: true
+                  error: {
+                    type: ChatErrorType.TOOL,
+                    message: toolResponse.error,
+                  }
+                }];
+              }
+
+              // Tool executed successfully
+              if (toolResponse.output) {
+                return [
+                  // First show the tool call
+                  {
+                    content: `Tool Call: ${toolCall.name}\nArguments: ${JSON.stringify(toolCall.parameters, null, 2)}`,
+                    done: false,
+                    isToolResponse: true
+                  },
+                  // Then show the tool response
+                  {
+                    content: `Tool Response:\n${toolResponse.output}`,
+                    done: false,
+                    isToolResponse: true
+                  }
+                ];
+              }
+
+              // No output or error (shouldn't happen with our implementation)
+              return [{
+                content: '',
+                done: false,
+                error: {
+                  type: ChatErrorType.TOOL,
+                  message: 'Tool returned no output or error'
                 }
-              ];
+              }];
             } catch (error: any) {
               return [{
                 content: '',
                 done: false,
-                error: error.type ? error : {
+                error: {
                   type: ChatErrorType.TOOL,
                   message: error.message || 'Tool execution failed',
                   details: error
