@@ -2,6 +2,7 @@ import { promises as fs } from 'fs';
 import path from 'path';
 import {FastifyInstance} from 'fastify/types/instance';
 import { BaseTools, ToolResponse } from './baseTools';
+import {exec} from 'child_process';
 
 // Type definitions
 type Command = 'view' | 'create' | 'str_replace' | 'insert' | 'undo_edit';
@@ -166,72 +167,78 @@ class EditTool extends BaseTools {
     return `Here's the result of running \`cat -n\` on ${fileDescriptor}:\n${lines}\n`;
   }
 
-  async view(filePath: string, viewRange?: [number, number]): Promise<ToolResponse> {
-    return this.processToolResponse(async () => {
-      const stats = await fs.stat(filePath);
-
-      if (stats.isDirectory()) {
-        if (viewRange) {
-          throw this.createToolError(
-            'The `view_range` parameter is not allowed when `path` points to a directory.'
-          );
-        }
-
-        // Read all files in the directory
-        const files = await fs.readdir(filePath);
-
-        // Get absolute paths for all files
-        const filePaths = files.map(file => path.join(filePath, file));
-
-        // Get stats for each file to determine if it's a directory
-        const fileStats = await Promise.all(
-          filePaths.map(async (filePath) => {
-            const stat = await fs.stat(filePath);
-            return {
-              path: filePath,
-              isDirectory: stat.isDirectory()
-            };
+  private async listDirectory(dirPath: string): Promise<ToolResponse> {
+    try {
+      const files = await fs.readdir(dirPath);
+      const fileList = await Promise.all(
+        files
+          .filter(file => !file.startsWith('.')) // Skip hidden files
+          .sort()
+          .map(async file => {
+            const fullPath = path.join(dirPath, file);
+            try {
+              const stats = await fs.stat(fullPath);
+              return `${stats.isDirectory() ? 'd' : 'f'} ${file}`;
+            } catch {
+              return `? ${file}`; // Mark files we can't stat
+            }
           })
-        );
+      );
+      return { output: `Directory listing of ${dirPath}:\n${fileList.join('\n')}` };
+    } catch (error) {
+      return { error: `Error reading directory: ${error instanceof Error ? error.message : String(error)}` };
+    }
+  }
 
-        // Format the output
-        return fileStats.map(file => file.path).join('\n');
+  async view(filePath: string, viewRange?: [number, number]): Promise<ToolResponse> {
+    // Check if path exists
+    const stats = await fs.stat(filePath);
+    
+    // Handle directory
+    if (stats.isDirectory()) {
+      const files = await fs.readdir(filePath);
+      const fileList = await Promise.all(
+        files
+          .filter(file => !file.startsWith('.')) // Skip hidden files
+          .sort()
+          .map(async file => {
+            const fullPath = path.join(filePath, file);
+            try {
+              const stats = await fs.stat(fullPath);
+              return `${stats.isDirectory() ? 'd' : 'f'} ${file}`;
+            } catch {
+              return `? ${file}`; // Mark files we can't stat
+            }
+          })
+      );
+      return { output: `Directory listing of ${filePath}:\n${fileList.join('\n')}` };
+    }
+
+    // Handle file
+    const content = await this.readFile(filePath);
+    const lines = content.split('\n');
+    const totalLines = lines.length;
+
+    // If view range is specified, validate it
+    if (viewRange) {
+      const [start, end] = viewRange;
+      if (start < 1) {
+        return { error: 'Start line must be at least 1' };
+      }
+      if (start > end) {
+        return { error: 'Start line cannot be greater than end line' };
+      }
+      if (end > totalLines) {
+        return { error: `End line ${end} is beyond the file's total lines (${totalLines})` };
       }
 
-      let fileContent = await this.readFile(filePath);
-      let initLine = 1;
+      // Show specific lines
+      const selectedLines = lines.slice(start - 1, end).join('\n');
+      return { output: this.makeOutput(selectedLines, `${filePath} (lines ${start}-${end})`, start) };
+    }
 
-      if (viewRange) {
-        const fileLines = fileContent.split('\n');
-        const nLinesFile = fileLines.length;
-        const [start, end] = viewRange;
-
-        if (start < 1 || start > nLinesFile) {
-          throw this.createToolError(
-            `Invalid \`view_range\`: ${viewRange}. Its first element \`${start}\` should be within the range of lines of the file: [1, ${nLinesFile}]`
-          );
-        }
-
-        if (end !== -1) {
-          if (end > nLinesFile) {
-            throw this.createToolError(
-              `Invalid \`view_range\`: ${viewRange}. Its second element \`${end}\` should be smaller than the number of lines in the file: \`${nLinesFile}\``
-            );
-          }
-          if (end < start) {
-            throw this.createToolError(
-              `Invalid \`view_range\`: ${viewRange}. Its second element \`${end}\` should be larger or equal than its first \`${start}\``
-            );
-          }
-          fileContent = fileLines.slice(start - 1, end).join('\n');
-        } else {
-          fileContent = fileLines.slice(start - 1).join('\n');
-        }
-        initLine = start;
-      }
-
-      return this.makeOutput(fileContent, filePath, initLine);
-    });
+    // Show full file
+    return { output: this.makeOutput(content, filePath) };
   }
 
   async strReplace(filePath: string, oldStr: string, newStr: string | null): Promise<ToolResponse> {
@@ -348,41 +355,50 @@ class EditTool extends BaseTools {
     newStr?: string;
     insertLine?: number;
   }): Promise<ToolResponse> {
-    return this.processToolResponse(async () => {
+    try {
       const { command, path: filePath } = params;
 
       this.validatePath(command, filePath);
 
       switch (command) {
-        case 'view':
-          return await this.view(filePath, params.viewRange);
-        case 'create':
+        case 'view': {
+          const result = await this.view(filePath, params.viewRange);
+          return result;
+        }
+        case 'create': {
           if (!params.fileText) {
-            throw this.createToolError('Parameter `file_text` is required for command: create');
+            return { error: 'Parameter `file_text` is required for command: create' };
           }
           await this.writeFile(filePath, params.fileText);
           this.fileHistory.set(filePath, [params.fileText]);
-          return `File created successfully at: ${filePath}`;
-        case 'str_replace':
+          return { output: `File created successfully at: ${filePath}` };
+        }
+        case 'str_replace': {
           if (!params.oldStr) {
-            throw this.createToolError('Parameter `old_str` is required for command: str_replace');
+            return { error: 'Parameter `old_str` is required for command: str_replace' };
           }
-          return await this.strReplace(filePath, params.oldStr, params.newStr ?? null);
-        case 'insert':
+          const result = await this.strReplace(filePath, params.oldStr, params.newStr ?? null);
+          return result;
+        }
+        case 'insert': {
           if (params.insertLine === undefined) {
-            throw this.createToolError('Parameter `insert_line` is required for command: insert');
+            return { error: 'Parameter `insert_line` is required for command: insert' };
           }
           if (!params.newStr) {
-            throw this.createToolError('Parameter `new_str` is required for command: insert');
+            return { error: 'Parameter `new_str` is required for command: insert' };
           }
-          return await this.insert(filePath, params.insertLine, params.newStr);
-        case 'undo_edit':
-          return await this.undoEdit(filePath);
+          const result = await this.insert(filePath, params.insertLine, params.newStr);
+          return result;
+        }
+        case 'undo_edit': {
+          const result = await this.undoEdit(filePath);
+          return result;
+        }
         default:
-          throw this.createToolError(
-            `Unrecognized command ${command}. The allowed commands for the ${this.name} tool are: view, create, str_replace, insert, undo_edit`
-          );
+          return { error: `Unrecognized command ${command}. The allowed commands for the ${this.name} tool are: view, create, str_replace, insert, undo_edit` };
       }
-    });
+    } catch (error) {
+      return { error: error instanceof Error ? error.message : String(error) };
+    }
   }
-}
+  }

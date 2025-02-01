@@ -10,18 +10,22 @@ export class BaseTools {
   ): Promise<ToolResponse> {
     try {
       const result = await action();
-      if (outputTransform) {
-        return { output: outputTransform(result) };
+      if (result instanceof Error) {
+        throw result;
       }
-      console.log(result);
-      return { output: String(result) };
+      return { 
+        output: outputTransform ? 
+          outputTransform(result) : 
+          (typeof result === 'object' ? 
+            JSON.stringify(result, null, 2) : 
+            String(result))
+      };
     } catch (error) {
-      const errorMessage = error instanceof Error ? error.message :
-        typeof error === 'string' ? error :
-          error ? JSON.stringify(error) :
-            'Unknown error occurred';
-
-      return { error: errorMessage };
+      return {
+        error: error instanceof Error ? error.message :
+          typeof error === 'string' ? error :
+          JSON.stringify(error)
+      };
     }
   }
 

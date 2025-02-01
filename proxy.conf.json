@@ -1,12 +1,12 @@
 {
   "/api/_chat": {
-    "target": "http://localhost:3000",
+    "target": "http://jarvis:3000",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug"
   },
   "/api/tools": {
-    "target": "http://localhost:3000",
+    "target": "http://jarvis:3000",
     "secure": false,
     "changeOrigin": true,
     "logLevel": "debug"

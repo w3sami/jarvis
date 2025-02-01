@@ -24,7 +24,7 @@ class SystemTools extends BaseTools {
         tmpDir: this.tmpDir,
         hostname: os.hostname()
       }),
-      (info) => JSON.stringify(info, null, 2)
+      (info:any) => JSON.stringify(info, null, 2)
     );
   }
 
