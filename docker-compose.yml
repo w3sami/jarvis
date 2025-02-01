@@ -10,6 +10,8 @@ services:
     ports:
       - "4200:4200"
       - "3000:3000"
+    networks:
+      - ai_network
     environment:
       - NODE_ENV=development
       - OLLAMA_HOST=host.docker.internal
@@ -28,6 +30,8 @@ services:
   mariadb:
     image: mariadb:latest
     container_name: jarvis_db
+    networks:
+      - ai_network
     environment:
       - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD}
       - MYSQL_DATABASE=jarvis
@@ -36,8 +40,12 @@ services:
     volumes:
       - mariadb_data:/var/lib/mysql
     ports:
-      - "3306:3306"
+      - "33062:3306"
     command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+
+networks:
+  ai_network:
+    external: true
 
 volumes:
   mariadb_data:
