@@ -54,6 +54,7 @@
             message.isBaseMessage()
           ">{{ message.content }} {{ charsRemaining }}<span class="cursor" [class.typing]="message.isTyping">▋</span></pre>
       </div>
+      <button *ngIf="messages.length" (click)="sendPrompt(true)">Rerun</button>
     </div>
   </div>
 
