@@ -177,10 +177,10 @@ class EditTool extends BaseTools {
           .map(async file => {
             const fullPath = path.join(dirPath, file);
             try {
-              const stats = await fs.stat(fullPath);
-              return `${stats.isDirectory() ? 'd' : 'f'} ${file}`;
+              await fs.stat(fullPath);
+              return fullPath;
             } catch {
-              return `? ${file}`; // Mark files we can't stat
+              return `? ${fullPath}`; // Mark files we can't stat
             }
           })
       );
@@ -190,10 +190,11 @@ class EditTool extends BaseTools {
     }
   }
 
+
   async view(filePath: string, viewRange?: [number, number]): Promise<ToolResponse> {
     // Check if path exists
     const stats = await fs.stat(filePath);
-    
+
     // Handle directory
     if (stats.isDirectory()) {
       const files = await fs.readdir(filePath);
@@ -204,10 +205,10 @@ class EditTool extends BaseTools {
           .map(async file => {
             const fullPath = path.join(filePath, file);
             try {
-              const stats = await fs.stat(fullPath);
-              return `${stats.isDirectory() ? 'd' : 'f'} ${file}`;
+              await fs.stat(fullPath);
+              return fullPath;
             } catch {
-              return `? ${file}`; // Mark files we can't stat
+              return `? ${fullPath}`; // Mark files we can't stat
             }
           })
       );
