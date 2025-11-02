@@ -1,4 +1,11 @@
 {
+  "/api/whisper": {
+    "target": "http://jarvis:3000",
+    "secure": false,
+    "changeOrigin": true,
+    "ws": true,
+    "logLevel": "debug"
+  },
   "/api/_chat": {
     "target": "http://jarvis:3000",
     "secure": false,
